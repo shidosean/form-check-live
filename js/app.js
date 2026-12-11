@@ -17,6 +17,10 @@ const ICON = {
 };
 let LIB = [], BY = {}, SRC = {}, CAMS = {};
 let week = Object.fromEntries(DAYS.map(d => [d, { rest: false, items: [] }]));
+let log = { done: [] };   // dates (YYYY-MM-DD) of completed sessions
+const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+const dateOf = d => { const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7) + DAYS.indexOf(d)); return ymd(t); };
+const isDone = d => log.done.includes(dateOf(d));
 let fuel = { sex: 'm', age: 35, cm: 178, kg: 82, act: 1.55, units: 'metric', days: 3, where: 'gym', goalId: null, bf: 0 };
 let selDay = todayKey, adding = null;
 
@@ -27,7 +31,8 @@ const store = {
   async init() {
     const cached = DAYS.map(d => this.local(d)); cached.forEach((v, i) => { if (v) week[DAYS[i]] = v; });
     const f = this.local('fuel'); if (f) fuel = Object.assign(fuel, f);
-    note();
+    const lg = this.local('log'); if (lg && Array.isArray(lg.done)) log = lg;
+    note(); renderAll();
     try {
       if (!window.claude || !claude.use) return;
       const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
@@ -35,17 +40,17 @@ const store = {
       const uid = await user.id(); if (!uid) return;
       this.db = db; this.uid = uid;
       const got = await Promise.race([
-        Promise.all([...DAYS, 'fuel'].map(k => db.doc(`data/users/${uid}/${k}`).get())),
+        Promise.all([...DAYS, 'fuel', 'log'].map(k => db.doc(`data/users/${uid}/${k}`).get())),
         new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000))]);
       got.forEach((snap, i) => {
-        const k = [...DAYS, 'fuel'][i];
-        if (snap.exists) { const v = JSON.parse(JSON.stringify(snap.data())); if (k === 'fuel') fuel = Object.assign(fuel, v); else week[k] = { rest: !!v.rest, items: v.items || [], ...(Array.isArray(v.alt) ? { alt: v.alt, mode: v.mode === 'home' ? 'home' : 'gym' } : {}) }; this.local(k, k === 'fuel' ? fuel : week[k]); }
+        const k = [...DAYS, 'fuel', 'log'][i];
+        if (snap.exists) { const v = JSON.parse(JSON.stringify(snap.data())); if (k === 'log') { if (Array.isArray(v.done)) log = { done: v.done.filter(x => typeof x === 'string') }; this.local('log', log); return; } if (k === 'fuel') fuel = Object.assign(fuel, v); else week[k] = { rest: !!v.rest, items: v.items || [], ...(Array.isArray(v.alt) ? { alt: v.alt, mode: v.mode === 'home' ? 'home' : 'gym' } : {}) }; this.local(k, k === 'fuel' ? fuel : week[k]); }
       });
       this.mode = 'account'; note(); renderAll();
     } catch (e) { this.db = null; note(); }
   },
   save(k) {
-    const v = k === 'fuel' ? fuel : week[k]; this.local(k, v);
+    const v = k === 'fuel' ? fuel : k === 'log' ? log : week[k]; this.local(k, v);
     if (!this.db) return;
     clearTimeout(this.timers[k]);
     this.timers[k] = setTimeout(() => { this.db.doc(`data/users/${this.uid}/${k}`).set(JSON.parse(JSON.stringify(v))).catch(() => { this.db = null; this.mode = 'local'; note(); }); }, 600);
@@ -76,7 +81,7 @@ let uidN = Date.now();
 function renderPlan() {
   $('#week').innerHTML = DAYS.map((d, i) => {
     const w = week[d], n = w.items.length;
-    return `<button class="day ${d === todayKey ? 'today' : ''}" data-day="${d}" aria-pressed="${d === selDay}"><b>${DAYN[i].slice(0, 3)}</b><span>${w.rest ? 'Rest' : n ? n + ' ex' : '–'}</span></button>`;
+    return `<button class="day ${d === todayKey ? 'today' : ''} ${isDone(d) && n && !w.rest ? 'done' : ''}" data-day="${d}" aria-pressed="${d === selDay}"><b>${DAYN[i].slice(0, 3)}</b><span>${w.rest ? 'Rest' : isDone(d) && n ? '✓ Done' : n ? n + ' ex' : '–'}</span></button>`;
   }).join('');
   const w = week[selDay], di = DAYS.indexOf(selDay);
   let body;
@@ -95,7 +100,10 @@ function renderPlan() {
   const swap = w.alt && !w.rest ? `<button class="chip" data-act="swap" aria-label="${w.mode === 'home' ? 'Home' : 'Gym'} workout, switch to ${w.mode === 'home' ? 'gym' : 'home'}">${ICON.swap}${w.mode === 'home' ? 'Home' : 'Gym'}</button>` : '';
   $('#dayCard').innerHTML = `<div class="dayhead"><h2>${DAYN[di]}</h2>${swap}
     <button class="chip" data-act="rest" aria-pressed="${w.rest}">Rest day</button></div>${body}
-    <div class="dayfoot">${w.rest ? '' : '<button class="btn hot" data-act="add">+ Add exercise</button>'}
+    ${!w.rest && w.items.length ? (isDone(selDay) ? `<div class="donebar on"><button class="btn donebtn" data-act="undone" aria-pressed="true"><span>✓</span> Session completed</button><small>Tap to undo</small></div>`
+      : dateOf(selDay) > ymd(new Date()) ? `<div class="donebar"><button class="btn donebtn" disabled>Mark completed on ${DAYN[di]}</button></div>`
+      : `<div class="donebar"><button class="btn hot donebtn" data-act="done"><span>✓</span> Mark session completed</button></div>`) : ''}
+    <div class="dayfoot">${w.rest ? '' : '<button class="btn" data-act="add">+ Add exercise</button>'}
     <select id="copyTo" aria-label="Copy this day to" style="width:auto"><option value="">Copy this day to…</option>${DAYS.filter(d => d !== selDay).map(d => `<option value="${d}">${DAYN[DAYS.indexOf(d)]}</option>`).join('')}</select></div>`;
   $$('#dayCard canvas[data-thumb]').forEach(c => thumb(c, BY[c.dataset.thumb]));
   renderVolume();
@@ -107,7 +115,12 @@ function renderVolume() {
     for (const [g, ms] of GROUPS) { if (ex.primary.some(m => ms.includes(m))) sets[g] += it.sets; else if (ex.secondary.some(m => ms.includes(m))) sets[g] += it.sets / 2; }
   }
   const days = DAYS.filter(d => !week[d].rest && week[d].items.length).length;
-  $('#volCard').innerHTML = `<h2>Weekly sets per muscle</h2><p class="muted small">${days} training day${days === 1 ? '' : 's'}. Aim for about 10–20 hard sets per muscle a week for growth (half credit for helper muscles). Marks show 10 and 20.</p>
+  const planned = DAYS.filter(d => !week[d].rest && week[d].items.length), doneN = planned.filter(isDone).length, mon = dateOf('mon');
+  const weeksIn = (() => { let n = 0; const t = new Date(mon + 'T12:00:00'); for (;;) { const a = ymd(t), e = new Date(t); e.setDate(e.getDate() + 6); const b = ymd(e); if (log.done.some(x => x >= a && x <= b)) { n++; t.setDate(t.getDate() - 7); } else break; } return n; })();
+  $('#volCard').innerHTML = `<h2>This week</h2><div class="prog"><b>${doneN}<small>/${planned.length}</small></b><span>sessions done${doneN && doneN === planned.length ? ' · full week ✓' : ''}</span></div>
+    <div class="vbar" style="margin:6px 0 4px"><i style="width:${planned.length ? doneN / planned.length * 100 : 0}%"></i></div>
+    <p class="muted small" style="margin:6px 0 16px">${log.done.length} session${log.done.length === 1 ? '' : 's'} completed in total${weeksIn > 1 ? ` · ${weeksIn} weeks in a row` : ''}.</p>
+    <h2>Weekly sets per muscle</h2><p class="muted small">${days} training day${days === 1 ? '' : 's'}. Aim for about 10–20 hard sets per muscle a week for growth (half credit for helper muscles). Marks show 10 and 20.</p>
     ${GROUPS.map(([g]) => { const v = sets[g]; return `<div class="vrow"><span>${g}</span><span class="vbar"><i style="width:${Math.min(100, v / 20 * 100)}%;${v < 10 ? 'opacity:.55' : ''}"></i></span><b>${+v.toFixed(1)}</b></div>`; }).join('')}
     <p class="muted small">Source: ${esc(SRC.schoen17)}</p>`;
 }
@@ -123,6 +136,8 @@ $('#dayCard').addEventListener('click', e => {
   const li = t.closest('[data-i]'), i = li ? +li.dataset.i : -1;
   if (t.dataset.act === 'rest') { w.rest = !w.rest; store.save(selDay); }
   else if (t.dataset.act === 'swap') { [w.items, w.alt] = [w.alt, w.items]; w.mode = w.mode === 'home' ? 'gym' : 'home'; store.save(selDay); }
+  else if (t.dataset.act === 'done') { const dt = dateOf(selDay); if (!log.done.includes(dt)) log.done.push(dt); log.done = log.done.slice(-400); store.save('log'); if (navigator.vibrate) try { navigator.vibrate([30, 40, 60]); } catch (e) {} }
+  else if (t.dataset.act === 'undone') { log.done = log.done.filter(x => x !== dateOf(selDay)); store.save('log'); }
   else if (t.dataset.act === 'add') { adding = selDay; go('library'); return; }
   else if (t.dataset.act === 'starter') { for (const d in STARTER) { week[d].items = STARTER[d].map(([id, s, r, sec]) => newItem(id, s, r || 10, sec || 30)); store.save(d); } }
   else if (t.dataset.open) { openDetail(t.dataset.open); return; }

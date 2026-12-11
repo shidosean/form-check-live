@@ -102,6 +102,9 @@ input[type=search],input[type=number],select{min-height:44px;border:1px solid va
 .empty{padding:28px 16px;text-align:center;color:var(--mute)}
 .rest{padding:34px 16px;text-align:center}
 .rest h3{font-size:28px}
+.donebar{display:flex;align-items:center;gap:10px;padding:4px 16px 0}.donebtn{flex:1;min-height:52px;font-size:16px}.donebtn span{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.25)}
+.donebar.on .donebtn{background:var(--okbg);border-color:var(--ok);color:var(--ok)}.donebar.on .donebtn span{background:var(--ok);color:#fff}.donebar small{color:var(--mute);white-space:nowrap}
+.day.done span{color:var(--ok)}.prog{display:flex;align-items:baseline;gap:8px}.prog b{font-family:"Barlow Condensed";font-size:44px;line-height:1}.prog b small{font-size:24px;color:var(--mute)}.prog span{color:var(--mute);font-size:14px}
 .dayfoot{display:flex;gap:8px;flex-wrap:wrap;padding:6px 16px 16px}
 .vol{padding:16px}.vol h2{font-size:26px;margin-bottom:4px}
 .vrow{display:grid;grid-template-columns:96px minmax(0,1fr) 44px;gap:10px;align-items:center;margin:8px 0;font-size:14px}
@@ -240,6 +243,6 @@ details.src{margin-top:14px;font-size:13px;color:var(--mute)}details.src summary
 </style>
 
 <script src="js/figure.js?v=5"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/app.js?v=6"></script>
 </body>
 </html>
