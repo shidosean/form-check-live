@@ -21,6 +21,11 @@ const ICON = {
 let LIB = [], BY = {}, SRC = {}, CAMS = {};
 let week = Object.fromEntries(DAYS.map(d => [d, { rest: false, items: [] }]));
 let log = { done: [] };
+// Workout history: [{t (ms id), d (YYYY-MM-DD), day, src: 'live'|'player', mins, kc, ex: [{id, sets: [{r reps | h secs, s form score}]}]}]
+let hist = [];
+const HMAX = 150;
+function mergeHist(a, b) { const m = new Map(); for (const x of [...(a || []), ...(b || [])]) if (x && x.t && x.d && Array.isArray(x.ex)) m.set(x.t, x); return [...m.values()].sort((x, y) => x.t - y.t).slice(-HMAX); }
+function addHist(entry) { hist = mergeHist(hist, [entry]); store.save('hist'); }
 // Calories: MET × body weight (kg) × hours, using 2024 Adult Compendium values for a whole session (sets + rests).
 const MET_HEAVY = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'hip-thrust']);           // 02052 squats/deadlift: 5.0
 const MET_CORE = new Set(['plank', 'crunch', 'leg-raise', 'dead-bug', 'back-ext', 'glute-bridge']); // 02024 calisthenics light: 2.8
@@ -43,6 +48,7 @@ const store = {
     const cached = DAYS.map(d => this.local(d)); cached.forEach((v, i) => { if (v) week[DAYS[i]] = v; });
     const f = this.local('fuel'); if (f) fuel = Object.assign(fuel, f);
     const lg = this.local('log'); if (lg && Array.isArray(lg.done)) log = lg;
+    const hs = this.local('hist'); if (hs && Array.isArray(hs.list)) hist = mergeHist(hs.list);
     note(); renderAll();
     try {
       if (!window.claude || !claude.use) return;
@@ -51,17 +57,18 @@ const store = {
       const uid = await user.id(); if (!uid) return;
       this.db = db; this.uid = uid;
       const got = await Promise.race([
-        Promise.all([...DAYS, 'fuel', 'log'].map(k => db.doc(`data/users/${uid}/${k}`).get())),
+        Promise.all([...DAYS, 'fuel', 'log', 'hist'].map(k => db.doc(`data/users/${uid}/${k}`).get())),
         new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000))]);
       got.forEach((snap, i) => {
-        const k = [...DAYS, 'fuel', 'log'][i];
+        const k = [...DAYS, 'fuel', 'log', 'hist'][i];
+        if (k === 'hist') { const v = snap.exists ? JSON.parse(JSON.stringify(snap.data())) : null; const n0 = hist.length; hist = mergeHist(v && Array.isArray(v.list) ? v.list : [], hist); this.local('hist', { list: hist }); if (hist.length > (v && v.list ? v.list.length : 0)) this.save('hist'); return; }
         if (snap.exists) { const v = JSON.parse(JSON.stringify(snap.data())); if (k === 'log') { if (Array.isArray(v.done)) log = { done: v.done.filter(x => typeof x === 'string') }; if (Array.isArray(v.w)) log.w = v.w; if (v.kc && typeof v.kc === 'object') log.kc = v.kc; const lk = this.local('log'); if (lk && lk.kc) log.kc = Object.assign({}, lk.kc, log.kc); this.local('log', log); return; } if (k === 'fuel') fuel = Object.assign(fuel, v); else week[k] = { rest: !!v.rest, items: v.items || [], ...(Array.isArray(v.alt) ? { alt: v.alt, mode: v.mode === 'home' ? 'home' : 'gym' } : {}) }; this.local(k, k === 'fuel' ? fuel : week[k]); }
       });
       this.mode = 'account'; note(); renderAll();
     } catch (e) { this.db = null; note(); }
   },
   save(k) {
-    const v = k === 'fuel' ? fuel : k === 'log' ? log : week[k]; this.local(k, v);
+    const v = k === 'fuel' ? fuel : k === 'log' ? log : k === 'hist' ? { list: hist } : week[k]; this.local(k, v);
     if (!this.db) return;
     clearTimeout(this.timers[k]);
     this.timers[k] = setTimeout(() => { this.db.doc(`data/users/${this.uid}/${k}`).set(JSON.parse(JSON.stringify(v))).catch(() => { this.db = null; this.mode = 'local'; note(); }); }, 600);
@@ -137,6 +144,31 @@ function renderVolume() {
     <h2>Weekly sets per muscle</h2><p class="muted small">${days} training day${days === 1 ? '' : 's'}. Aim for about 10–20 hard sets per muscle a week for growth (half credit for helper muscles). Marks show 10 and 20.</p>
     ${GROUPS.map(([g]) => { const v = sets[g]; return `<div class="vrow"><span>${g}</span><span class="vbar"><i style="width:${Math.min(100, v / 20 * 100)}%;${v < 10 ? 'opacity:.55' : ''}"></i></span><b>${+v.toFixed(1)}</b></div>`; }).join('')}
     <p class="muted small">Source: ${esc(SRC.schoen17)}</p>`;
+  renderHist();
+}
+const fdate = d => { const x = new Date(d + 'T12:00:00'); return x.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); };
+const setTxt = st => st.h != null ? `${Math.round(st.h)}s` : `${st.r}`;
+const avgS = sets => { const v = sets.map(x => x.s).filter(x => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+const scCol = v => v == null ? 'var(--mute)' : v >= 85 ? '#16A34A' : v >= 65 ? '#D97706' : '#DC2626';
+function renderHist() {
+  const el = $('#histCard'); if (!el) return;
+  if (!hist.length) { el.innerHTML = `<h2>Workout history</h2><p class="muted small">Finish a workout (▶ Start workout or ● Live workout) and every set is saved here: reps, holds and, with the live coach, a form score for each set.</p>`; return; }
+  const list = hist.slice().reverse().slice(0, 12);
+  el.innerHTML = `<h2>Workout history</h2><p class="muted small">${hist.length} workout${hist.length === 1 ? '' : 's'} saved. Tap one for every set.</p>
+    ${list.map(h => `<details class="hrow"><summary><div><b>${fdate(h.d)}</b><span class="htag ${h.src}">${h.src === 'live' ? '● Live' : '▶ Player'}</span></div><small>${h.ex.length} exercise${h.ex.length === 1 ? '' : 's'} · ${h.ex.reduce((a, x) => a + x.sets.length, 0)} sets · ${h.mins} min${h.kc ? ` · 🔥 ${h.kc} kcal` : ''}</small></summary>
+      ${h.ex.map(x => { const ex = BY[x.id], a = avgS(x.sets); return `<div class="hex"><span>${esc(ex ? ex.name : x.id)}</span><span class="hsets">${x.sets.map(st => `<i style="border-color:${scCol(st.s)}">${setTxt(st)}</i>`).join('')}</span>${a != null ? `<b style="color:${scCol(a)}">${a}</b>` : '<b></b>'}</div>`; }).join('')}
+      <p class="muted small" style="margin:6px 0 0">${h.src === 'live' ? 'Reps counted by the live coach; ring colour is the form score for that set.' : 'Sets ticked off in the player at the planned reps.'}</p></details>`).join('')}`;
+}
+function exProgress(id) {
+  const rows = hist.map(h => { const x = h.ex.find(e => e.id === id); return x && x.sets.length ? { d: h.d, src: h.src, sets: x.sets } : null; }).filter(Boolean).slice(-10);
+  if (!rows.length) return `<h3>Your progress</h3><p class="muted small">No sets saved yet. Do this exercise in a workout and your reps and form scores build up here.</p>`;
+  const hold = rows.some(r => r.sets.some(st => st.h != null)), tot = r => r.sets.reduce((a, st) => a + (hold ? (st.h || 0) : (st.r || 0)), 0);
+  const mx = Math.max(...rows.map(tot), 1), best = Math.max(...rows.flatMap(r => r.sets.map(st => hold ? (st.h || 0) : (st.r || 0))));
+  const sc = rows.map(r => avgS(r.sets)).filter(v => v != null), first = rows[0], last = rows[rows.length - 1];
+  const W = 300, H = 110, T = 16, bw = W / Math.max(rows.length, 5);
+  return `<h3>Your progress</h3><p class="muted small" style="margin:0 0 6px">Total ${hold ? 'seconds held' : 'reps'} per workout, last ${rows.length}. Best single set: <b>${Math.round(best)}${hold ? ' s' : ' reps'}</b>${sc.length ? ` · latest form score <b style="color:${scCol(sc[sc.length - 1])}">${sc[sc.length - 1]}</b>` : ''}.</p>
+    <svg class="pchart" viewBox="0 0 ${W} ${H + T + 18}" role="img" aria-label="Progress chart">${rows.map((r, k) => { const v = tot(r), h = Math.max(3, v / mx * H), a = avgS(r.sets); return `<rect x="${k * bw + 4}" y="${T + H - h}" width="${bw - 8}" height="${h}" rx="4" fill="${a != null ? scCol(a) : '#FF5A1F'}" opacity=".9"/><text x="${k * bw + bw / 2}" y="${T + H - h - 4}" text-anchor="middle" font-size="11" fill="currentColor">${Math.round(v)}</text><text x="${k * bw + bw / 2}" y="${T + H + 14}" text-anchor="middle" font-size="9" fill="currentColor" opacity=".6">${r.d.slice(8)}/${r.d.slice(5, 7)}</text>`; }).join('')}</svg>
+    ${rows.length > 1 ? `<p class="muted small">${tot(last) > tot(first) ? `Up from ${Math.round(tot(first))} to ${Math.round(tot(last))} since ${fdate(first.d)}. Keep going.` : tot(last) < tot(first) ? `Down from ${Math.round(tot(first))} to ${Math.round(tot(last))}. If you added weight, that's expected.` : 'Holding steady. Try one more rep or a little more weight next time.'}</p>` : ''}`;
 }
 const STARTER = {
   mon: [['squat', 3, 8], ['bench-press', 3, 8], ['bent-row', 3, 10], ['plank', 3, 0, 30]],
@@ -261,6 +293,7 @@ function openDetail(id) {
     <div class="actions"><select id="addDay" aria-label="Day" style="width:auto">${DAYS.map((d, i) => `<option value="${d}" ${d === (adding || selDay) ? 'selected' : ''}>${DAYN[i]}</option>`).join('')}</select>
       <button class="btn" data-addday>Add to day</button>
       ${ex.check === 'full' ? `<button class="btn hot" data-checkit>Check my form</button>` : ''}${liveLink(ex.id)}</div>
+      <div class="exprog">${exProgress(ex.id)}</div>
     <details class="src"><summary>Sources</summary><ul>${ex.src.map(s => `<li>${esc(SRC[s])}</li>`).join('')}</ul></details>
   </div></div>`;
   $('#sheet').classList.add('on'); $('#sheetIn').scrollTop = 0; document.body.style.overflow = 'hidden';
@@ -955,6 +988,8 @@ function renderPlayer() {
     if (P.lastI !== P.i || (P.phase === 'done' && !P.kcDone)) { P.kc += kcalOf(P.items[P.lastI].id, now - P.mark); P.lastI = P.i; P.mark = now; } }
   if (P.phase === 'done') {
     const mins = Math.max(1, Math.round((Date.now() - P.t0) / 60000));
+    if (!P.kcDone && P.sets) { const dt0 = dateOf(P.day) <= ymd(new Date()) ? dateOf(P.day) : ymd(new Date());
+      addHist({ t: Date.now(), d: dt0, day: P.day, src: 'player', mins, kc: Math.round(P.kc), ex: P.items.map((it, k) => ({ id: it.id, sets: (P.rec || {})[k] || [] })).filter(x => x.sets.length) }); }
     if (!P.kcDone) { P.kcDone = true; const dt = dateOf(P.day); if (dt <= ymd(new Date())) { log.kc = log.kc || {}; log.kc[dt] = Math.round((log.kc[dt] || 0) + P.kc); const ks = Object.keys(log.kc).sort(); for (const k of ks.slice(0, -120)) delete log.kc[k]; store.save('log'); } }
     el.innerHTML = `<div class="pfin"><div class="pbadge">✓</div><h2>Workout complete</h2><p>${n} exercise${n > 1 ? 's' : ''} · ${P.sets} set${P.sets === 1 ? '' : 's'} · ${mins} min</p><p class="pkcal">🔥 ≈ ${Math.round(P.kc)} kcal</p><p class="muted small">Estimate for ${fuel.kg > 0 ? fuel.kg + ' kg' : '75 kg (set your weight in Goal)'} from exercise and time, using 2024 Compendium MET values.</p>
       <p class="muted small">Logged as completed for ${DAYN[DAYS.indexOf(P.day)]}. Great work.</p><button class="btn hot" data-pl="close">Done</button></div>`;
@@ -987,6 +1022,7 @@ function renderPlayer() {
 }
 function finishSet() {
   const it = P.items[P.i]; P.sets++;
+  P.rec = P.rec || {}; (P.rec[P.i] = P.rec[P.i] || []).push(BY[it.id] && BY[it.id].note ? { h: it.secs } : { r: it.reps });
   if (P.set < it.sets) { P.set++; P.phase = 'rest'; P.restEnd = Date.now() + restFor(it) * 1000; }
   else if (P.i < P.items.length - 1) { P.i++; P.set = 1; P.phase = 'rest'; P.restEnd = Date.now() + restFor(it) * 1000; }
   else return finishWorkout();
@@ -1132,6 +1168,9 @@ $('#v-fuel').addEventListener('click', async e => {
 
 // ---------- start
 function renderAll() { route(); }
+window.addEventListener('focus', () => { if (window.claude) return; const hs = store.local('hist'), lg = store.local('log'); let ch = false;
+  if (hs && Array.isArray(hs.list) && hs.list.length !== hist.length) { hist = mergeHist(hist, hs.list); ch = true; }
+  if (lg && Array.isArray(lg.done)) { log = lg; ch = true; } if (ch) renderAll(); });
 fetch('data/exercises.json').then(r => r.json()).then(d => {
   LIB = d.exercises; SRC = d.sources; CAMS = d.cams; BY = Object.fromEntries(LIB.map(e => [e.id, e]));
   route(); store.init();

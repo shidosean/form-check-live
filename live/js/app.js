@@ -115,6 +115,13 @@ async function wkFinish() {
   wkTime(); try { FormFigure.stop($('#restDemo canvas')); } catch (e) {}
   const sets = WK.results.length, finished = sets > 0, kcal = Math.round(wkKcal());
   if (finished) { try { const lg = JSON.parse(localStorage.getItem('fc:log') || '{"done":[]}'), dk = WK.date && WK.date <= ymdL ? WK.date : ymdL; lg.kc = lg.kc && typeof lg.kc === 'object' ? lg.kc : {}; lg.kc[dk] = Math.round((lg.kc[dk] || 0) + kcal); localStorage.setItem('fc:log', JSON.stringify(lg)); } catch (e) {} }
+  if (finished) { try {   // save every set to the workout history MuscleSire shows (same site storage)
+    const ex = []; for (const r of WK.results) { let g = ex.find(x => x.id === r.id); if (!g) ex.push(g = { id: r.id, sets: [] }); const sc = r.sum.list.map(x => x.score), a = sc.length ? Math.round(sc.reduce((p, q) => p + q, 0) / sc.length) : null;
+      g.sets.push(E.EX[r.id].hold ? { h: Math.round(r.sum.hold ? r.sum.hold.good : 0), s: a } : { r: r.sum.reps, s: a }); }
+    const hs = JSON.parse(localStorage.getItem('fc:hist') || '{"list":[]}'), list = Array.isArray(hs.list) ? hs.list : [];
+    list.push({ t: Date.now(), d: WK.date && WK.date <= ymdL ? WK.date : ymdL, day: WK.day || '', src: 'live', mins: Math.max(1, Math.round((Date.now() - WK.t0) / 60000)), kc: kcal, ex });
+    localStorage.setItem('fc:hist', JSON.stringify({ list: list.slice(-150) }));
+  } catch (e) {} }
   if (finished && WK.date && WK.date <= ymdL) { try { const lg = JSON.parse(localStorage.getItem('fc:log') || '{"done":[]}'); lg.done = Array.isArray(lg.done) ? lg.done : []; if (!lg.done.includes(WK.date)) lg.done.push(WK.date); localStorage.setItem('fc:log', JSON.stringify(lg)); } catch (e) {} }
   const byEx = []; for (const r of WK.results) { let g = byEx.find(x => x.id === r.id); if (!g) byEx.push(g = { id: r.id, sets: 0, reps: 0, scores: [], faults: {} }); g.sets++; g.reps += r.sum.reps; for (const x of r.sum.list) g.scores.push(x.score); for (const f of r.sum.faults) g.faults[f.title] = (g.faults[f.title] || 0) + f.n; if (r.sum.hold) g.hold = (g.hold || 0) + r.sum.hold.good; }
   const all = byEx.flatMap(g => g.scores), avg = all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : 0, mins = Math.max(1, Math.round((Date.now() - WK.t0) / 60000));
@@ -123,7 +130,7 @@ async function wkFinish() {
     <div class="kcal"><b>🔥 ≈ ${kcal} kcal</b><span>Estimate for ${KG ? KG + ' kg' : '75 kg (set your weight in MuscleSire’s Goal tab)'} from each exercise and its time, using 2024 Compendium MET values.${finished ? ' Saved to your week in MuscleSire.' : ''}</span></div>
     ${byEx.map(g => { const ex = E.EX[g.id], a = g.scores.length ? Math.round(g.scores.reduce((x, y) => x + y, 0) / g.scores.length) : null, top = Object.entries(g.faults).sort((x, y) => y[1] - x[1])[0];
       return `<div class="fault" style="border-color:${a == null ? '#98A1AD' : a >= 85 ? ST.green : a >= 65 ? ST.amber : ST.red}"><h3>${esc(ex.name)} <span style="color:var(--mute);font-weight:500">· ${g.sets} set${g.sets === 1 ? '' : 's'}${ex.hold ? ` · ${Math.round(g.hold || 0)} s good form` : ` · ${g.reps} reps`}${a != null ? ` · ${a}/100` : ''}</span></h3><p>${top ? `Most common: ${esc(top[0])} (${top[1]}×)` : 'Clean, no faults flagged.'}</p></div>`; }).join('')}
-    ${finished && WK.date ? '<p class="note">Marked as completed in your MuscleSire plan.</p>' : ''}
+    ${finished ? `<p class="note">${WK.date ? 'Marked as completed in your MuscleSire plan. ' : ''}Every set is saved to your workout history.</p>` : ''}
     <div class="btns"><a class="btn hot" href="../">Back to MuscleSire</a>${recURL ? `<a class="btn" href="${recURL}" download="musclesire-workout.${recExt}">Download marked-up video</a>` : ''}</div>`;
   $('#sum').classList.add('on'); $('#home').hidden = true;
   if (WK.endSay) { WK.endSay = 0; const say = `Workout complete. About ${kcal} calories burned. ${pick(['Proud of that effort.', 'Great work today.', 'Every session counts. Well done.'])}`; setTimeout(() => { const v = opt.voice; speak(say, 2); }, 250); }
