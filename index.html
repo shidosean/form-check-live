@@ -30,6 +30,8 @@ button,select{font:inherit;color:inherit}button{cursor:pointer}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
 .card h2{font-size:24px;margin-bottom:10px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
+.cats{display:flex;gap:6px;overflow-x:auto;margin:0 -4px 12px;padding:0 4px 4px;scrollbar-width:none}.cats::-webkit-scrollbar{display:none}
+.cat{flex:none;min-height:40px;padding:0 14px;border-radius:12px;border:0;background:var(--bg);font-weight:700;font-size:15px}.cat small{font-weight:600;color:var(--mute);margin-left:2px}.cat[aria-pressed=true]{background:var(--hot);color:#fff}.cat[aria-pressed=true] small{color:#fff;opacity:.8}
 .chip{min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:15px}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -100,7 +102,7 @@ button,select{font:inherit;color:inherit}button{cursor:pointer}
   <div class="top"><div class="logo"><img src="icons/icon.svg" alt="" width="30" height="30">MuscleSire</div><span class="live-dot">Live coach</span></div>
   <section class="hero"><h1>Train. I'll watch.</h1><p>Your phone tracks your body as you move, counts every rep, and tells you out loud what to fix. Nothing is uploaded: the tracking runs on your phone.</p></section>
 
-  <section class="card"><h2>1. Exercise</h2><div class="chips" id="exList"></div></section>
+  <section class="card"><h2>1. Exercise</h2><div id="exList"></div></section>
 
   <section class="card"><h2>2. Set up your phone</h2><ol class="steps" id="camSteps"></ol></section>
 

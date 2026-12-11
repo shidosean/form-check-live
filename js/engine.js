@@ -47,6 +47,62 @@
     plank: { name: 'Plank', kind: 'plank', angle: 'line', hold: true, needs: ['shoulder', 'hip', 'ankle'], muscles: ['abs'], help: ['obliques', 'glutes'] },
   };
 
+  // ---- the rest of the library: rep counted on one measured angle, checked with simple per-rep rules.
+  // dir 'down': a rep starts when the angle drops below act and ends when it rises above rest; 'up' is the reverse.
+  // checks: {at:'min'|'max'|'range'|'top', m: metric, gt|lt: limit, st, title, cue}; live: same during the rep, said at once.
+  const G = (name, cam, angle, dir, act, rest, peak, needs, muscles, help, checks = [], live = []) => ({ name, cam, kind: 'gen', angle, dir, act, rest_: rest, peak, restN: dir === 'down' ? rest : null, needs, muscles, help, checks, live });
+  const LEGS = ['hip', 'knee', 'ankle'], ARM = ['shoulder', 'elbow', 'wrist'];
+  const C = (at, m, op, v, st, title, cue) => ({ at, m, [op]: v, st, title, cue });
+  Object.assign(EX, {
+    'front-squat': { ...EX.squat, name: 'Front squat', help: ['abs', 'upperback'] },
+    'split-squat': { ...EX.lunge, name: 'Bulgarian split squat' },
+    'step-up': G('Step-up', 'side', 'knee', 'up', 160, 120, 175, ['shoulder', ...LEGS], ['quads', 'glutes'], ['hams', 'calves'], [C('range', 'lean', 'gt', 25, 'amber', 'Leaning to push up', 'Drive through the top foot')]),
+    'hip-thrust': G('Hip thrust', 'bench', 'hip', 'up', 162, 130, 178, ['shoulder', 'hip', 'knee'], ['glutes'], ['hams', 'quads'], [C('max', 'hip', 'lt', 168, 'amber', 'Not reaching full lockout', 'Squeeze to a straight line')]),
+    'glute-bridge': G('Glute bridge', 'floor', 'hip', 'up', 158, 135, 175, ['shoulder', 'hip', 'knee'], ['glutes'], ['hams', 'abs'], [C('max', 'hip', 'lt', 165, 'amber', 'Hips not high enough', 'Squeeze and lift higher')]),
+    'calf-raise': G('Standing calf raise', 'side', 'heelRise', 'up', 6, 3, 14, ['knee', 'ankle', 'heel', 'toe'], ['calves'], [], [C('max', 'heelRise', 'lt', 9, 'amber', 'Short range', 'Rise all the way up'), C('min', 'knee', 'lt', 160, 'amber', 'Bending the knees', 'Keep the legs straight')]),
+    'leg-press': G('Leg press', 'machine', 'knee', 'down', 110, 150, 85, LEGS, ['quads', 'glutes'], ['adductors', 'hams'], [C('min', 'knee', 'gt', 100, 'amber', 'Short range', 'Lower to about 90 degrees'), C('max', 'knee', 'gt', 177, 'amber', 'Locking the knees hard', 'Keep a soft knee at the top')]),
+    'leg-extension': G('Leg extension', 'machine', 'knee', 'up', 155, 115, 175, LEGS, ['quads'], [], [C('max', 'knee', 'lt', 163, 'amber', 'Not straightening fully', 'Straighten and squeeze'), C('range', 'lean', 'gt', 12, 'amber', 'Body moving', 'Sit still, just the legs move')]),
+    'leg-curl': G('Seated leg curl', 'machine', 'knee', 'down', 100, 150, 80, LEGS, ['hams'], ['calves'], [C('min', 'knee', 'gt', 95, 'amber', 'Short range', 'Curl further back')]),
+    'lying-leg-curl': G('Lying leg curl', 'machine', 'knee', 'down', 110, 150, 75, LEGS, ['hams'], ['calves'], [C('min', 'knee', 'gt', 95, 'amber', 'Short range', 'Heels toward your glutes'), C('range', 'hip', 'gt', 15, 'amber', 'Hips lifting', 'Keep your hips down')], [C('range', 'hip', 'gt', 18, 'amber', '', 'Hips down')]),
+    'bench-press': G('Bench press', 'bench', 'elbow', 'down', 110, 150, 80, ARM, ['chest', 'triceps'], ['delts'], [C('min', 'elbow', 'gt', 95, 'amber', 'Short range', 'Bar to your chest'), C('max', 'elbow', 'lt', 155, 'amber', 'Not locking out', 'Press all the way up')]),
+    'incline-press': G('Incline dumbbell press', 'bench', 'elbow', 'down', 110, 150, 80, ARM, ['chest', 'delts'], ['triceps'], [C('min', 'elbow', 'gt', 95, 'amber', 'Short range', 'Lower to your upper chest'), C('max', 'elbow', 'lt', 155, 'amber', 'Not locking out', 'Press all the way up')]),
+    'db-bench': G('Dumbbell bench press', 'bench', 'elbow', 'down', 110, 150, 80, ARM, ['chest', 'triceps'], ['delts'], [C('min', 'elbow', 'gt', 95, 'amber', 'Short range', 'Lower to chest level'), C('max', 'elbow', 'lt', 155, 'amber', 'Not locking out', 'Press all the way up')]),
+    'chest-press': G('Chest press machine', 'machine', 'elbow', 'up', 150, 110, 170, ARM, ['chest', 'triceps'], ['delts'], [C('min', 'elbow', 'gt', 100, 'amber', 'Short range', 'Let the handles come back further'), C('range', 'lean', 'gt', 12, 'amber', 'Body rocking', 'Back flat on the pad')]),
+    dips: G('Dips', 'hang', 'elbow', 'down', 115, 150, 85, ARM, ['chest', 'triceps'], ['delts'], [C('min', 'elbow', 'gt', 100, 'amber', 'Short range', 'Lower until arms are level'), C('max', 'elbow', 'lt', 155, 'amber', 'Not locking out', 'Press all the way up')]),
+    pullup: G('Pull-up', 'hang', 'elbow', 'down', 95, 150, 60, ARM.concat('hip'), ['lats', 'upperback'], ['biceps', 'forearms'], [C('min', 'elbow', 'gt', 80, 'amber', 'Not pulling high enough', 'Chest to the bar'), C('top', 'elbow', 'lt', 150, 'amber', 'Not hanging fully', 'Full hang at the bottom'), C('range', 'lean', 'gt', 25, 'red', 'Swinging', 'No kipping')], [C('range', 'lean', 'gt', 28, 'red', '', 'No swinging')]),
+    chinup: G('Chin-up', 'hang', 'elbow', 'down', 95, 150, 55, ARM.concat('hip'), ['lats', 'biceps'], ['upperback'], [C('min', 'elbow', 'gt', 75, 'amber', 'Not pulling high enough', 'Chin over the bar'), C('top', 'elbow', 'lt', 150, 'amber', 'Not hanging fully', 'Full hang at the bottom'), C('range', 'lean', 'gt', 25, 'red', 'Swinging', 'No kipping')], [C('range', 'lean', 'gt', 28, 'red', '', 'No swinging')]),
+    'lat-pulldown': G('Lat pulldown', 'machine', 'elbow', 'down', 100, 150, 65, ARM.concat('hip'), ['lats'], ['biceps', 'upperback'], [C('min', 'elbow', 'gt', 85, 'amber', 'Short pull', 'Bar to your upper chest'), C('max', 'lean', 'gt', 35, 'amber', 'Leaning back too far', 'Stay more upright')], [C('max', 'lean', 'gt', 40, 'amber', '', 'Less lean')]),
+    'cable-row': G('Seated cable row', 'machine', 'elbow', 'down', 105, 150, 70, ARM.concat('hip'), ['upperback', 'lats'], ['biceps', 'lowerback'], [C('min', 'elbow', 'gt', 95, 'amber', 'Short pull', 'Handle to your stomach'), C('range', 'lean', 'gt', 22, 'red', 'Rocking', 'Sit tall, no rocking')], [C('range', 'lean', 'gt', 25, 'red', '', 'No rocking')]),
+    'bent-row': G('Bent-over row', 'side', 'elbow', 'down', 110, 150, 75, ARM.concat('hip', 'knee'), ['upperback', 'lats'], ['biceps', 'lowerback', 'hams'], [C('min', 'elbow', 'gt', 100, 'amber', 'Short pull', 'Pull to your lower ribs'), C('range', 'lean', 'gt', 15, 'red', 'Standing up as you pull', 'Keep your back still'), C('min', 'lean', 'lt', 35, 'amber', 'Too upright', 'Hinge over more')], [C('range', 'lean', 'gt', 18, 'red', '', 'Back still')]),
+    'face-pull': G('Face pull', 'side', 'elbow', 'down', 100, 140, 70, ARM, ['delts', 'upperback'], ['traps'], [C('max', 'upperArmH', 'lt', 60, 'amber', 'Elbows too low', 'Elbows up high')], [C('max', 'upperArmH', 'lt', 50, 'amber', '', 'Elbows up')]),
+    'back-ext': G('Back extension', 'machine', 'hip', 'up', 158, 130, 175, ['shoulder', 'hip', 'knee'], ['lowerback', 'glutes'], ['hams'], [C('max', 'hip', 'lt', 160, 'amber', 'Not rising fully', 'Up to a straight line')]),
+    ohp: EX.ohp,
+    'db-press': { ...EX.ohp, name: 'Seated dumbbell press', cam: 'bench' },
+    'shoulder-press-m': { ...EX.ohp, name: 'Shoulder press machine', cam: 'machine' },
+    'lateral-raise': G('Lateral raise', 'front', 'shAbd', 'up', 70, 35, 90, ['shoulder', 'elbow', 'hip'], ['delts'], ['traps'], [C('max', 'shAbd', 'lt', 75, 'amber', 'Not reaching shoulder height', 'Raise to shoulder height'), C('max', 'shAbd', 'gt', 105, 'amber', 'Going too high', 'Stop at shoulder height')]),
+    'front-raise': G('Front raise', 'side', 'shAbd', 'up', 70, 35, 90, ['shoulder', 'elbow', 'hip'], ['delts'], ['chest'], [C('max', 'shAbd', 'gt', 110, 'amber', 'Going too high', 'Stop at shoulder height'), C('range', 'lean', 'gt', 10, 'red', 'Swinging', 'No swinging')]),
+    'hammer-curl': { ...EX.curl, name: 'Hammer curl' },
+    'preacher-curl': G('Preacher curl', 'machine', 'elbow', 'down', 85, 140, 50, ARM, ['biceps'], ['forearms'], [C('min', 'elbow', 'gt', 60, 'amber', 'Short at the top', 'Curl higher'), C('top', 'elbow', 'lt', 145, 'amber', 'Not lowering fully', 'Lower almost straight')]),
+    pushdown: G('Triceps pushdown', 'side', 'elbow', 'up', 155, 110, 172, ARM, ['triceps'], [], [C('max', 'elbow', 'lt', 160, 'amber', 'Not locking out', 'Push all the way down'), C('max', 'upperArm', 'gt', 25, 'red', 'Elbows moving', 'Elbows pinned to your sides')], [C('max', 'upperArm', 'gt', 30, 'red', '', 'Elbows pinned')]),
+    skullcrusher: G('Skull crusher', 'bench', 'elbow', 'down', 100, 145, 70, ARM, ['triceps'], [], [C('min', 'elbow', 'gt', 90, 'amber', 'Short range', 'Lower to your forehead'), C('top', 'elbow', 'lt', 150, 'amber', 'Not straightening fully', 'Press to straight')]),
+    'oh-ext': G('Overhead triceps extension', 'side', 'elbow', 'down', 95, 140, 60, ARM, ['triceps'], [], [C('min', 'elbow', 'gt', 80, 'amber', 'Short range', 'Lower behind your head'), C('range', 'leanS', 'gt', 12, 'amber', 'Arching the back', 'Ribs down')]),
+    'bench-dip': G('Bench dip', 'bench', 'elbow', 'down', 115, 150, 90, ARM, ['triceps'], ['chest', 'delts'], [C('min', 'elbow', 'gt', 100, 'amber', 'Short range', 'Lower to about 90 degrees'), C('min', 'elbow', 'lt', 70, 'amber', 'Going too deep', 'Stop at 90 degrees')]),
+    crunch: G('Crunch', 'floor', 'trunkCurl', 'up', 14, 6, 30, ['shoulder', 'hip', 'knee'], ['abs'], ['obliques'], [C('max', 'trunkCurl', 'lt', 18, 'amber', 'Small curl', 'Ribs toward your hips')]),
+    'leg-raise': G('Hanging leg raise', 'hang', 'line', 'down', 125, 160, 90, ['shoulder', 'hip', 'ankle'], ['abs', 'hipflexors'], ['forearms', 'lats'], [C('min', 'line', 'gt', 110, 'amber', 'Legs not high enough', 'Legs to hip height'), C('range', 'leanS', 'gt', 20, 'red', 'Swinging', 'No swinging')], [C('range', 'leanS', 'gt', 24, 'red', '', 'No swinging')]),
+    'dead-bug': G('Dead bug', 'floor', 'kneeEither', 'up', 150, 120, 170, ['shoulder', 'hip', 'knee', 'ankle'], ['abs'], ['obliques', 'hipflexors'], [C('max', 'kneeEither', 'lt', 155, 'amber', 'Leg not reaching out', 'Reach the leg out long')]),
+    'mountain-climber': G('Mountain climber', 'floor', 'hipEither', 'down', 120, 150, 80, ['shoulder', 'hip', 'knee', 'ankle'], ['abs', 'hipflexors'], ['delts', 'quads'], [C('min', 'line', 'lt', 150, 'amber', 'Hips bouncing', 'Keep hips level')]),
+    'kb-swing': G('Kettlebell swing', 'side', 'hip', 'up', 160, 125, 175, ['shoulder', 'hip', 'knee', 'ankle'], ['glutes', 'hams'], ['lowerback', 'abs', 'delts'], [C('min', 'knee', 'lt', 120, 'amber', 'Squatting the swing', 'Hinge, don\'t squat'), C('max', 'hip', 'lt', 168, 'amber', 'Not standing tall', 'Snap the hips through')]),
+    'jumping-jack': G('Jumping jack', 'front', 'shAbd', 'up', 130, 60, 165, ['shoulder', 'elbow', 'hip'], ['calves', 'delts'], ['quads', 'glutes'], [C('max', 'shAbd', 'lt', 140, 'amber', 'Arms not all the way up', 'Arms right up')]),
+  });
+  for (const id of ['squat', 'bw-squat', 'goblet-squat', 'front-squat', 'lunge', 'split-squat', 'rdl', 'deadlift', 'ohp', 'curl', 'hammer-curl']) EX[id].cam = EX[id].cam || 'side';
+  for (const id of ['pushup', 'plank']) EX[id].cam = 'floor';
+  EX.plank.cam = 'floor';
+  for (const [id, e] of Object.entries(EX)) {
+    if (e.kind !== 'gen') continue;
+    e.active = e.dir === 'down' ? a => a < e.act : a => a > e.act;
+    e.rest = e.dir === 'down' ? a => a > e.rest_ : a => a < e.rest_;
+  }
+
   const PRAISE = ['Good', 'Nice', 'Solid', 'Good rep', 'Nice depth', 'Strong'];
   const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 
@@ -99,7 +155,12 @@
         m.front = front; m.back = back;
         if (back && m.legLen) m.backKneeH = (front.a[1] - back.k[1]) / (m.legLen * 2.2);
       }
-      if (P.heel && P.toe && m.legLen) m.heelGap = (P.toe[1] - P.heel[1]) / m.legLen;
+      if (P.heel && P.toe && m.legLen) { m.heelGap = (P.toe[1] - P.heel[1]) / m.legLen; m.heelRise = m.heelGap * 100; }
+      if (P.hip && P.shoulder && P.elbow) m.shAbd = ang(P.hip, P.shoulder, P.elbow);
+      if (m.upperArm != null) m.upperArmH = m.upperArm;
+      if (P.far_hip && P.far_knee && P.shoulder) { const h2 = ang(P.shoulder, P.far_hip, P.far_knee); m.hipEither = Math.min(m.hip ?? 180, h2); } else if (m.hip != null) m.hipEither = m.hip;
+      if (P.far_hip && P.far_knee && P.far_ankle) m.kneeEither = Math.max(m.knee ?? 0, ang(P.far_hip, P.far_knee, P.far_ankle)); else if (m.knee != null) m.kneeEither = m.knee;
+      if (m.hip != null) { if (S.trunkBase == null || (S.state === 'rest' && m.hip > S.trunkBase)) S.trunkBase = S.trunkBase == null ? m.hip : Math.max(m.hip, S.trunkBase * .995 + m.hip * .005); m.trunkCurl = Math.max(0, S.trunkBase - m.hip); }
       return m;
     }
     function evaluate(rep) {
@@ -139,6 +200,10 @@
         if (rep.top != null && rep.top < 165) add('amber', 'Not finishing tall', 'Stand tall at the top');
         if (rep.minLeanS < -8) add('amber', 'Leaning back at the top', "Don't lean back");
       }
+      if (k === 'gen') for (const ch of ex.checks) {
+        const v = ch.at === 'range' ? (rep.maxs[ch.m] ?? 0) - (rep.mins[ch.m] ?? 0) : ch.at === 'min' ? rep.mins[ch.m] : ch.at === 'max' ? rep.maxs[ch.m] : rep.top;
+        if (v != null && (('gt' in ch && v > ch.gt) || ('lt' in ch && v < ch.lt))) add(ch.st, ch.title, ch.cue);
+      }
       const reds = F.filter(x => x.st === 'red').length, ambers = F.filter(x => x.st === 'amber').length;
       rep.score = Math.max(20, 100 - reds * 30 - ambers * 12);
       rep.st = reds ? 'red' : ambers ? 'amber' : 'green';
@@ -173,15 +238,16 @@
       }
       const a = m[ex.angle]; out.angle = a; if (a == null) return out;
       if (S.state === 'rest' && ex.restN) {
-        if (a < ex.restN - 14) S.shallow = true;
+        if (a > ex.restN) S.seenTop = true;
+        if (S.seenTop && a < ex.restN - 14) S.shallow = true;
         else if (S.shallow && a > ex.restN) { S.shallow = false; S.partials = (S.partials || 0) + 1; out.live = { st: 'amber', text: 'Go lower' }; say(out, ex.kind === 'pushup' ? 'All the way down' : 'Go lower, that one didn\'t count', t, 2); }
       }
       if (S.state === 'rest') {
-        S.topAngle = S.topAngle == null ? a : (ex.kind === 'press' ? Math.min(S.topAngle, a) : Math.max(S.topAngle, a));
+        S.topAngle = S.topAngle == null ? a : ((ex.kind === 'press' || ex.dir === 'up') ? Math.min(S.topAngle, a) : Math.max(S.topAngle, a));
         if (ex.kind === 'squat' && m.heelGap != null) S.baseHeelGap = S.baseHeelGap == null ? m.heelGap : S.baseHeelGap * .95 + m.heelGap * .05;
         if (ex.active(a)) {
           S.state = 'active'; S.shallow = false; S.liveSaid = {};
-          S.cur = { n: S.reps.length + 1, t0: t, min: a, max: a, top: S.topAngle, minPts: { ...P }, atMin: m, maxLeanGap: 0, maxLean: 0, minLine: 180, lineSag: 0, heelLift: false, maxArmDrift: 0, leanLo: m.leanS ?? 0, leanHi: m.leanS ?? 0, minLeanS: m.leanS ?? 0, minKnee: m.knee ?? 180 };
+          S.cur = { n: S.reps.length + 1, t0: t, min: a, max: a, top: S.topAngle, minPts: { ...P }, atMin: m, maxLeanGap: 0, maxLean: 0, minLine: 180, lineSag: 0, heelLift: false, maxArmDrift: 0, leanLo: m.leanS ?? 0, leanHi: m.leanS ?? 0, minLeanS: m.leanS ?? 0, minKnee: m.knee ?? 180, mins: {}, maxs: {} };
         }
       }
       if (S.state === 'active') {
@@ -194,6 +260,8 @@
         if (m.upperArm != null) c.maxArmDrift = Math.max(c.maxArmDrift, m.upperArm);
         if (m.leanS != null) { c.leanLo = Math.min(c.leanLo, m.leanS); c.leanHi = Math.max(c.leanHi, m.leanS); c.minLeanS = Math.min(c.minLeanS, m.leanS); }
         if (m.knee != null) c.minKnee = Math.min(c.minKnee, m.knee);
+        for (const [k, v] of Object.entries(m)) if (typeof v === 'number') { c.mins[k] = Math.min(c.mins[k] ?? v, v); c.maxs[k] = Math.max(c.maxs[k] ?? v, v); }
+        if (ex.kind === 'gen') for (const L of ex.live) { const v = L.at === 'range' ? (c.maxs[L.m] ?? 0) - (c.mins[L.m] ?? 0) : L.at === 'min' ? c.mins[L.m] : c.maxs[L.m]; if (v != null && (('gt' in L && v > L.gt) || ('lt' in L && v < L.lt))) { if (!S.liveSaid[L.cue]) { S.liveSaid[L.cue] = 1; out.live = { st: L.st, text: L.cue }; say(out, L.cue, t, 2); } } }
         if (ex.kind === 'squat' && S.baseHeelGap != null && m.heelGap != null && m.heelGap - S.baseHeelGap > .05) c.heelLift = true;
         // live warnings, once per rep, said at the moment they happen
         const warn = (key, st, text) => { if (S.liveSaid[key]) return; S.liveSaid[key] = 1; out.live = { st, text }; say(out, text, t, 2); };
@@ -217,7 +285,7 @@
       // phase 0 (rest) .. 1 (deepest) for meters and muscle glow
       const lo = ex.kind === 'press' ? 175 : ex.kind === 'curl' ? 45 : ex.kind === 'pushup' ? 85 : ex.kind === 'hinge' ? 90 : 85;
       const hi = ex.kind === 'press' ? 80 : ex.kind === 'curl' ? 165 : ex.kind === 'hinge' ? 175 : 175;
-      out.phase = Math.max(0, Math.min(1, (hi - a) / (hi - lo)));
+      out.phase = ex.kind === 'gen' ? Math.max(0, Math.min(1, (a - ex.rest_) / ((ex.peak - ex.rest_) || 1))) : Math.max(0, Math.min(1, (hi - a) / (hi - lo)));
       out.state = S.state;
       return out;
     }

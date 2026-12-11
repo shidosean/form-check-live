@@ -8,12 +8,26 @@ const FORM_CHECK_URL = 'https://claude.ai/artifact/7cTdugHur7nEurpaxNV4tF';
 const E = window.LiveEngine;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ORDER = ['squat', 'bw-squat', 'goblet-squat', 'lunge', 'pushup', 'plank', 'rdl', 'deadlift', 'ohp', 'curl'];
+const CATS = [
+  ['Legs', ['squat', 'bw-squat', 'goblet-squat', 'front-squat', 'lunge', 'split-squat', 'step-up', 'rdl', 'hip-thrust', 'glute-bridge', 'calf-raise', 'leg-press', 'leg-extension', 'leg-curl', 'lying-leg-curl']],
+  ['Chest', ['pushup', 'bench-press', 'incline-press', 'db-bench', 'chest-press', 'dips']],
+  ['Back', ['pullup', 'chinup', 'lat-pulldown', 'cable-row', 'bent-row', 'back-ext']],
+  ['Shoulders', ['ohp', 'db-press', 'lateral-raise', 'front-raise', 'shoulder-press-m', 'face-pull']],
+  ['Arms', ['curl', 'hammer-curl', 'preacher-curl', 'pushdown', 'skullcrusher', 'oh-ext', 'bench-dip']],
+  ['Core', ['plank', 'crunch', 'leg-raise', 'dead-bug', 'mountain-climber']],
+  ['Full body', ['deadlift', 'kb-swing', 'jumping-jack']],
+];
 const CAM = {
-  side: ['Prop your phone at hip height (about 1 m), upright, on a bench, box or bag.', 'Stand 3 m away (4 big steps), side-on: one shoulder pointing at the phone.', 'Check you can see yourself head to feet with space around you.', 'Tap Start, step into place during the countdown.'],
+  side: ['Prop your phone at hip height (about 1 m), upright, on a bench, box or bag.', 'Stand 3 m away (4 big steps), side-on: one shoulder pointing at the phone.', 'Check you can see yourself head to feet, plus the weight, with space around you.', 'Tap Start, step into place during the countdown.'],
   floor: ['Put your phone low, 10–30 cm off the floor, turned sideways, leaning on a shoe or bottle.', 'Set up 2.5 m away (3 big steps) with your body running left to right across the screen.', 'Check you can see yourself head to heels.', 'Tap Start, get into position during the countdown.'],
+  bench: ['Put your phone at bench height (about 50 cm), sideways, on a box or plate stack.', 'Place it 2.5 m (3 big steps) out from the middle of the bench, pointing straight at its side.', 'Check your head, feet and the weight are all in shot, even at the top of each rep.', 'Tap Start, get set during the countdown.'],
+  machine: ['Walk round the machine and pick the open side, where no frame or weight stack hides you.', 'Put the phone 2–2.5 m (3 big steps) out, in line with your hips, at about 1 m high, sideways.', 'Check knees, hips, shoulders and elbows are all visible, plus the moving part of the machine.', 'Tap Start, get set during the countdown.'],
+  hang: ['Prop your phone at chest height (about 1.3 m), upright.', 'Put it 3.5 m (5 big steps) from the bar, side-on to you.', 'Check the bar is at the top and your feet at the bottom of the screen.', 'Tap Start, get on the bar during the countdown.'],
+  front: ['Prop your phone at chest height (about 1.3 m), upright.', 'Stand 3 m away (4 big steps), facing the phone, centred.', 'Check you can see head to feet with your arms fully out to the sides.', 'Tap Start, step into place during the countdown.'],
 };
-const camKind = id => (id === 'pushup' || id === 'plank') ? 'floor' : 'side';
+let cat = (CATS.find(([, ids]) => ids.includes(opt_ex0())) || CATS[0])[0];
+function opt_ex0() { try { const q = new URLSearchParams(location.search).get('ex'); return q || JSON.parse(localStorage.getItem('fcl:ex') || '"squat"'); } catch (e) { return 'squat'; } }
+const camKind = id => (E.EX[id] && E.EX[id].cam) || 'side';
 
 // ---- settings (remembered on this phone)
 const store = { get(k, d) { try { const v = localStorage.getItem('fcl:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('fcl:' + k, JSON.stringify(v)); } catch (e) {} } };
@@ -22,14 +36,16 @@ const opt = { ex: E.EX[qp] ? qp : store.get('ex', 'squat'), voice: store.get('vo
 if (!E.EX[opt.ex]) opt.ex = 'squat';
 
 function renderHome() {
-  $('#exList').innerHTML = ORDER.map(id => `<button class="chip" data-ex="${id}" aria-pressed="${id === opt.ex}">${esc(E.EX[id].name)}</button>`).join('');
+  const ids = (CATS.find(c => c[0] === cat) || CATS[0])[1];
+  $('#exList').innerHTML = `<div class="cats">${CATS.map(([c, l]) => `<button class="cat" data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c)} <small>${l.length}</small></button>`).join('')}</div>
+    <div class="chips">${ids.map(id => `<button class="chip" data-ex="${id}" aria-pressed="${id === opt.ex}">${esc(E.EX[id].name)}</button>`).join('')}</div>`;
   $('#camSteps').innerHTML = CAM[camKind(opt.ex)].map(t => `<li>${esc(t)}</li>`).join('');
   $('#optVoice').setAttribute('aria-checked', opt.voice); $('#optRec').setAttribute('aria-checked', opt.rec);
   document.querySelectorAll('#optCam button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === opt.facing));
   document.querySelectorAll('#optAcc button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === opt.acc));
   $('#start').textContent = `Start live coaching: ${E.EX[opt.ex].name.toLowerCase()}`;
 }
-$('#exList').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (!b) return; opt.ex = b.dataset.ex; store.set('ex', opt.ex); renderHome(); });
+$('#exList').addEventListener('click', e => { const c = e.target.closest('[data-cat]'); if (c) { cat = c.dataset.cat; renderHome(); return; } const b = e.target.closest('[data-ex]'); if (!b) return; opt.ex = b.dataset.ex; store.set('ex', opt.ex); renderHome(); });
 $('#optVoice').addEventListener('click', () => { opt.voice = !opt.voice; store.set('voice', opt.voice); renderHome(); });
 $('#optRec').addEventListener('click', () => { opt.rec = !opt.rec; store.set('rec', opt.rec); renderHome(); });
 $('#optCam').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; opt.facing = b.dataset.v; store.set('facing', opt.facing); renderHome(); });
@@ -72,7 +88,7 @@ function stopCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); s
 
 // ---- live loop
 let recExt = 'webm', armed = false, session = null, running = false, raf = 0, lastVT = -1, cueTimer = 0, wake = null, rec = null, recParts = [], recURL = null, startedAt = 0, lastOut = null, flash = null;
-const MUSCLE_SEGS = { quads: [['hip', 'knee', 1]], hams: [['hip', 'knee', -1]], glutes: [['hip', 'hip', 0]], adductors: [['hip', 'knee', 0]], calves: [['knee', 'ankle', -1]], chest: [['shoulder', 'shoulder', 1]], triceps: [['shoulder', 'elbow', -1]], biceps: [['shoulder', 'elbow', 1]], delts: [['shoulder', 'shoulder', 0]], forearms: [['elbow', 'wrist', 0]], abs: [['hip', 'shoulder', 1]], obliques: [['hip', 'shoulder', 0]], lowerback: [['hip', 'shoulder', -1]], upperback: [['shoulder', 'shoulder', -1]], lats: [['hip', 'shoulder', -1]], traps: [['shoulder', 'ear', 0]] };
+const MUSCLE_SEGS = { quads: [['hip', 'knee', 1]], hams: [['hip', 'knee', -1]], glutes: [['hip', 'hip', 0]], adductors: [['hip', 'knee', 0]], calves: [['knee', 'ankle', -1]], chest: [['shoulder', 'shoulder', 1]], triceps: [['shoulder', 'elbow', -1]], biceps: [['shoulder', 'elbow', 1]], delts: [['shoulder', 'shoulder', 0]], forearms: [['elbow', 'wrist', 0]], abs: [['hip', 'shoulder', 1]], obliques: [['hip', 'shoulder', 0]], lowerback: [['hip', 'shoulder', -1]], upperback: [['shoulder', 'shoulder', -1]], lats: [['hip', 'shoulder', -1]], traps: [['shoulder', 'ear', 0]], calves: [['knee', 'ankle', -1]], hipflexors: [['hip', 'shoulder', 1]], serratus: [['shoulder', 'hip', 1]] };
 
 function sizeCanvas() { const d = Math.min(2, devicePixelRatio || 1); const w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } }
 function coverMap() { const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(cv.width / vw, cv.height / vh); return { vw, vh, s, dx: (cv.width - vw * s) / 2, dy: (cv.height - vh * s) / 2 }; }
@@ -130,8 +146,8 @@ function overlay(o, M) {
   const hot = flash && performance.now() < flash.until ? flash : null;
   for (const k of ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle']) if (S[k]) { ctx.fillStyle = hot && hot.joint === k ? (hot.st === 'red' ? '#EF4444' : '#F59E0B') : '#fff'; ctx.beginPath(); ctx.arc(...S[k], u * (hot && hot.joint === k ? 2.2 : 1.2), 0, 7); ctx.fill(); }
   // the angle that drives the rep
-  const J = { knee: 'knee', elbow: 'elbow', hip: 'hip', frontKnee: null }[ex.angle];
-  if (o.angle != null) { const at = J ? S[J] : o.m.front ? toScreen(o.m.front.k, M) : null; if (at) label(`${Math.round(o.angle)}°`, [at[0] + u * 3, at[1]], '#fff', u); }
+  const J = { knee: 'knee', elbow: 'elbow', hip: 'hip', frontKnee: null, shAbd: 'shoulder', heelRise: 'ankle', trunkCurl: 'hip', line: 'hip', kneeEither: 'knee', hipEither: 'hip' }[ex.angle];
+  if (o.angle != null) { const at = J ? S[J] : o.m.front ? toScreen(o.m.front.k, M) : null; if (at) label(ex.angle === 'heelRise' || ex.angle === 'trunkCurl' ? `${Math.round(o.phase * 100)}%` : `${Math.round(o.angle)}°`, [at[0] + u * 3, at[1]], '#fff', u); }
 }
 function label(txt, p, col, u) {
   ctx.font = `700 ${Math.round(u * 4.2)}px Inter,sans-serif`; const w = ctx.measureText(txt).width + u * 3, h = u * 6.2;

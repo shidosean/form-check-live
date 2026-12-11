@@ -80,3 +80,18 @@ assert(r.sum.reps === 0, `jitter while standing creates no reps (got ${r.sum.rep
 const plank = []; for (let i = 0; i < 400; i++) { const b = { ear: [.8, .55], sh: [.74, .56], el: [.74, .8], wr: [.8, .8], hip: [.45, i > 300 ? .79 : .66], knee: [.3, .73], ankle: [.15, .8], heel: [.14, .77], toe: [.16, .83] }; plank.push(lms(b)); }
 r = run('plank', plank);
 assert(r.sum.hold.good > 9 && r.said.includes('10 seconds') && r.said.includes('Hips up'), `plank: ${r.sum.hold.good.toFixed(1)}s good, said ${JSON.stringify(r.said)}`);
+// ---- library exercises on the generic engine
+function armReps(defs, base) { const F = []; for (const d of defs) for (let i = 0; i <= 50; i++) { const ph = (1 - Math.cos(2 * Math.PI * i / 50)) / 2; F.push(lms(body(base(d, ph)))); } for (let i = 0; i < 15; i++) F.push(F[F.length - 1]); return F; }
+// pull-up: arms overhead, elbow bends to ~55; rep 2 swings the body
+r = run('pullup', armReps([{ sw: 0 }, { sw: 40 }], (d, ph) => ({ shin: 2, thigh: 2, trunk: 2 + d.sw * ph, ua: 180, fa: 180 - 125 * ph })));
+assert(r.sum.reps === 2, `pull-up counts 2 reps (got ${r.sum.reps})`);
+assert(r.sum.list[0].st === 'green' && r.sum.list[1].faults.includes('Swinging'), `pull-up: clean rep green, swinging rep flagged (${JSON.stringify(r.sum.list.map(x => x.faults))})`);
+// lateral raise: shoulder angle 10 -> 90; rep 2 only reaches 60
+r = run('lateral-raise', armReps([{ top: 90 }, { top: 72 }], (d, ph) => ({ shin: 2, thigh: 2, trunk: 2, ua: 10 + (d.top - 10) * ph, fa: 10 + (d.top - 10) * ph })));
+assert(r.sum.reps === 2 && r.sum.list[0].st === 'green' && r.sum.list[1].faults.includes('Not reaching shoulder height'), `lateral raise: ${JSON.stringify(r.sum.list)}`);
+// triceps pushdown: forearm from 110 deg to straight; rep 2 elbows swing forward
+r = run('pushdown', armReps([{ dr: 0 }, { dr: 35 }], (d, ph) => ({ shin: 2, thigh: 2, trunk: 8, ua: d.dr * ph, fa: 110 - 108 * ph + d.dr * ph })));
+assert(r.sum.reps === 2 && r.sum.list[1].faults.includes('Elbows moving'), `pushdown: ${JSON.stringify(r.sum.list)}`);
+// every exercise has the fields the page needs
+for (const [id, e] of Object.entries(E.EX)) { if (!(e.name && e.cam && e.needs && e.muscles && (e.hold || (e.active && e.rest)))) assert(false, `exercise ${id} complete`); }
+assert(Object.keys(E.EX).length === 48, `48 exercises in the live coach (${Object.keys(E.EX).length})`);
