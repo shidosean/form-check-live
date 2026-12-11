@@ -1,5 +1,5 @@
 // node test/engine.test.js : feeds synthetic movement through the engine and checks reps, faults and speech
-const E = require('../js/engine.js');
+const E = require('../live/js/engine.js');
 const assert = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok  ', m); };
 const R = d => d * Math.PI / 180;
 // side-view body, facing right, near side = left landmarks. ankle fixed. y down.

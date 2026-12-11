@@ -1,7 +1,7 @@
 {
-  "name": "MuscleSire Live",
+  "name": "MuscleSire",
   "short_name": "MuscleSire",
-  "description": "Live exercise form coach: on-device body tracking, rep counting and spoken cues.",
+  "description": "Plan your training week, learn every exercise with animated demos, check your form from a clip or live, and set calories and protein for your goal.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

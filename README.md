@@ -1,10 +1,10 @@
-# MuscleSire Live
+# MuscleSire
 
 A live exercise coach that runs in the phone's browser. Prop the phone up, press start and train:
 the page tracks your body on the phone, counts reps, measures each one against coaching standards
 and speaks cues ("go deeper", "hips up", "chest up") while you move.
 
-Live: https://shidosean.github.io/form-check-live/
+App: https://shidosean.github.io/form-check-live/ · Live coach: https://shidosean.github.io/form-check-live/live/
 
 ## What it does
 
@@ -19,9 +19,12 @@ Link straight to an exercise with `?ex=pushup` (any id from `js/engine.js`).
 
 ## Files
 
-- `index.html`: layout and styles
-- `js/engine.js`: the coaching engine (smoothing, rep counting, form rules, what to say); no browser APIs
-- `js/app.js`: camera, tracker, drawing, voice, recording, summary
+- `index.html`, `js/app.js`, `js/figure.js`, `data/exercises.json`: the full app (plan, exercise library with demos, clip form check on the phone, goals and nutrition)
+- `live/`: the live coach
+
+- `live/index.html`: live coach layout
+- `live/js/engine.js`: the coaching engine (smoothing, rep counting, form rules, what to say); no browser APIs
+- `live/js/app.js`: camera, tracker, drawing, voice, recording, summary
 - `test/engine.test.js`: run `node test/engine.test.js`
 
 ## Notes
