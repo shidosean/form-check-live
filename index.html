@@ -116,6 +116,20 @@ input[type=search],input[type=number],select{min-height:44px;border:1px solid va
 .cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cmp figure{margin:0}.cmp img,.cmp .nopic{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--bg);display:grid;place-items:center;color:var(--mute);font-size:13px}.cmp figcaption{font-size:13px;font-weight:600;margin-top:4px}
 .plist{display:grid;gap:6px}.pitem{display:grid;grid-template-columns:48px 1fr auto;gap:10px;align-items:center;padding:6px;border-radius:12px;background:var(--bg)}.pitem img,.pitem .nopic{width:48px;height:64px;object-fit:cover;border-radius:8px;background:var(--line)}.pitem span{display:grid}.pitem small{color:var(--mute)}
 .checkin{display:grid;width:100%;text-align:left;gap:2px;padding:12px 14px;margin-bottom:14px;border-radius:14px;border:1px solid var(--hot);background:var(--hot2);color:var(--ink)}.checkin span{font-size:13px;color:var(--mute)}
+.startbar{display:flex;align-items:center;gap:12px;padding:4px 16px 8px}.pstart{min-height:52px;font-size:17px;padding:0 22px}.startbar small{color:var(--mute)}
+.player{position:fixed;inset:0;z-index:60;display:none;background:var(--bg);overflow:auto}.player.on{display:block}
+.player-in{max-width:620px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom))}
+.ptop{display:flex;align-items:center;gap:12px;margin-bottom:10px}.pprog{flex:1;display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mute)}.pprog i{height:6px;border-radius:99px;background:var(--line);overflow:hidden}.pprog b{display:block;height:100%;background:var(--hot)}
+.pstage{position:relative;aspect-ratio:4/3;max-height:46vh;width:100%}
+.prest{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:4px;background:rgba(12,14,17,.82);color:#fff;text-align:center;border-radius:14px}
+.prest span{font-weight:700;color:#FF8A5C;letter-spacing:.02em}.prest b{font-family:"Barlow Condensed";font-size:96px;line-height:.9;font-variant-numeric:tabular-nums}.prest small{color:#C9CED6;font-size:14px;padding:0 16px}
+.prest .prow .btn{background:#262B33;color:#fff;border-color:#3A414B}.prest .prow .btn.hot{background:var(--hot);border-color:var(--hot)}
+.pctl{display:flex;justify-content:space-between;gap:8px;margin:10px 0;flex-wrap:wrap}.pctl .seg button{min-width:52px}
+.pinfo h2{font-size:34px}.pset{display:flex;align-items:baseline;gap:10px;margin:4px 0 6px}.pset b{font-family:"Barlow Condensed";font-size:26px}.pset span{color:var(--mute);font-weight:600}
+.pcues{margin:8px 0 0;padding-left:20px;font-size:15px}.pcues li{margin:3px 0}
+.pfoot{margin-top:14px}.pbig{width:100%;min-height:60px;font-size:20px}
+.prow{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.prow .btn{flex:1;text-decoration:none;color:inherit;white-space:nowrap;padding:0 10px}.prow .btn.hot{color:#fff}
+.pfin{display:grid;justify-items:center;text-align:center;gap:8px;padding:12vh 10px}.pfin h2{font-size:42px}.pfin p{margin:0}.pbadge{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;font-size:48px;color:#fff;background:var(--ok);box-shadow:0 0 0 10px var(--okbg)}
 .dayfoot{display:flex;gap:8px;flex-wrap:wrap;padding:6px 16px 16px}
 .vol{padding:16px}.vol h2{font-size:26px;margin-bottom:4px}
 .vrow{display:grid;grid-template-columns:96px minmax(0,1fr) 44px;gap:10px;align-items:center;margin:8px 0;font-size:14px}
@@ -229,6 +243,7 @@ details.src{margin-top:14px;font-size:13px;color:var(--mute)}details.src summary
 .legend{display:none;position:absolute;left:10px;bottom:8px;font-size:12px;color:#C9CED6;display:flex;align-items:center;gap:6px}
 .legend i{width:10px;height:10px;border-radius:50%;background:var(--hot);box-shadow:0 0 8px var(--hot)}
 </style>
+<div class="player" id="player" role="dialog" aria-modal="true" aria-label="Workout"><div class="player-in" id="playerIn"></div></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><div class="sheet-in" id="sheetIn"></div></div>
 
 <style>
@@ -255,6 +270,6 @@ details.src{margin-top:14px;font-size:13px;color:var(--mute)}details.src summary
 </style>
 
 <script src="js/figure.js?v=5"></script>
-<script src="js/app.js?v=7"></script>
+<script src="js/app.js?v=8"></script>
 </body>
 </html>

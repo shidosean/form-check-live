@@ -99,7 +99,8 @@ function renderPlan() {
   }).join('')}</ul>`;
   const swap = w.alt && !w.rest ? `<button class="chip" data-act="swap" aria-label="${w.mode === 'home' ? 'Home' : 'Gym'} workout, switch to ${w.mode === 'home' ? 'gym' : 'home'}">${ICON.swap}${w.mode === 'home' ? 'Home' : 'Gym'}</button>` : '';
   $('#dayCard').innerHTML = `<div class="dayhead"><h2>${DAYN[di]}</h2>${swap}
-    <button class="chip" data-act="rest" aria-pressed="${w.rest}">Rest day</button></div>${body}
+    <button class="chip" data-act="rest" aria-pressed="${w.rest}">Rest day</button></div>
+    ${!w.rest && w.items.length ? `<div class="startbar"><button class="btn hot pstart" data-act="start">▶ Start workout</button><small>${w.items.length} exercises · ${w.items.reduce((a, it) => a + it.sets, 0)} sets</small></div>` : ''}${body}
     ${!w.rest && w.items.length ? (isDone(selDay) ? `<div class="donebar on"><button class="btn donebtn" data-act="undone" aria-pressed="true"><span>✓</span> Session completed</button><small>Tap to undo</small></div>`
       : dateOf(selDay) > ymd(new Date()) ? `<div class="donebar"><button class="btn donebtn" disabled>Mark completed on ${DAYN[di]}</button></div>`
       : `<div class="donebar"><button class="btn hot donebtn" data-act="done"><span>✓</span> Mark session completed</button></div>`) : ''}
@@ -138,6 +139,7 @@ $('#dayCard').addEventListener('click', e => {
   const li = t.closest('[data-i]'), i = li ? +li.dataset.i : -1;
   if (t.dataset.act === 'rest') { w.rest = !w.rest; store.save(selDay); }
   else if (t.dataset.act === 'swap') { [w.items, w.alt] = [w.alt, w.items]; w.mode = w.mode === 'home' ? 'gym' : 'home'; store.save(selDay); }
+  else if (t.dataset.act === 'start') { startWorkout(selDay); return; }
   else if (t.dataset.act === 'done') { const dt = dateOf(selDay); if (!log.done.includes(dt)) log.done.push(dt); log.done = log.done.slice(-400); store.save('log'); if (navigator.vibrate) try { navigator.vibrate([30, 40, 60]); } catch (e) {} }
   else if (t.dataset.act === 'undone') { log.done = log.done.filter(x => x !== dateOf(selDay)); store.save('log'); }
   else if (t.dataset.act === 'add') { adding = selDay; go('library'); return; }
@@ -916,6 +918,85 @@ $('#fuelForm').addEventListener('input', e => {
   if (e.target.id === 'fAct') fuel.act = +e.target.value;
   store.save('fuel'); renderGoals(); fuelOut();
 });
+
+// ---------- WORKOUT PLAYER: demo of each exercise in turn, 3 speeds, sets, rest timer
+const SPEEDS = [['0.5×', 3.2], ['1×', 1.6], ['1.5×', 1.07]];
+const BIG = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'bench-press', 'ohp', 'leg-press', 'bent-row', 'pullup', 'chinup', 'hip-thrust', 'incline-press', 'db-bench', 'db-press', 'goblet-squat', 'split-squat', 'dips', 'lat-pulldown', 'cable-row']);
+let P = null;   // { day, items, i, set, view, speed, phase: 'work'|'rest'|'timer'|'done', t0, restEnd, timerEnd, sets }
+let pTick = 0, pWake = null;
+function playerSpeed() { try { const v = +localStorage.getItem('fc:speed'); return SPEEDS[v] ? v : 1; } catch (e) { return 1; } }
+async function startWorkout(day) {
+  const items = week[day].items.filter(it => BY[it.id]); if (!items.length) return;
+  P = { day, items, i: 0, set: 1, view: 'side', speed: playerSpeed(), phase: 'work', t0: Date.now(), sets: 0 };
+  $('#player').classList.add('on'); document.body.style.overflow = 'hidden';
+  try { if ('wakeLock' in navigator) pWake = await navigator.wakeLock.request('screen'); } catch (e) {}
+  renderPlayer();
+}
+function stopFigs() { ['#pFig'].forEach(q => { const c = $(q); if (c) FormFigure.stop(c); }); }
+function closePlayer() { stopFigs(); clearInterval(pTick); $('#player').classList.remove('on'); document.body.style.overflow = ''; try { pWake && pWake.release(); } catch (e) {} pWake = null; P = null; renderPlan(); }
+const restFor = it => BY[it.id].note ? 45 : BIG.has(it.id) ? 90 : 60;
+function renderPlayer() {
+  if (!P) return;
+  stopFigs(); clearInterval(pTick);
+  const el = $('#playerIn'), it = P.items[P.i], ex = BY[it.id], timed = !!ex.note, n = P.items.length;
+  const totalSets = P.items.reduce((a, x) => a + x.sets, 0), doneSets = P.items.slice(0, P.i).reduce((a, x) => a + x.sets, 0) + P.set - 1;
+  if (P.phase === 'done') {
+    const mins = Math.max(1, Math.round((Date.now() - P.t0) / 60000));
+    el.innerHTML = `<div class="pfin"><div class="pbadge">✓</div><h2>Workout complete</h2><p>${n} exercise${n > 1 ? 's' : ''} · ${P.sets} set${P.sets === 1 ? '' : 's'} · ${mins} min</p>
+      <p class="muted small">Logged as completed for ${DAYN[DAYS.indexOf(P.day)]}. Great work.</p><button class="btn hot" data-pl="close">Done</button></div>`;
+    return;
+  }
+  const next = P.items[P.i + 1], nextEx = next && BY[next.id];
+  el.innerHTML = `<div class="ptop"><button class="icon" data-pl="close" aria-label="Close workout">${ICON.x}</button>
+      <div class="pprog"><span>Exercise ${P.i + 1} of ${n}</span><i><b style="width:${doneSets / totalSets * 100}%"></b></i></div></div>
+    <div class="pstage stage"><canvas id="pFig"></canvas>
+      ${P.phase === 'rest' ? `<div class="prest"><span>Rest</span><b id="pRest">${Math.max(0, Math.ceil((P.restEnd - Date.now()) / 1000))}</b><small>Next: ${P.set <= it.sets ? `set ${P.set} of ${esc(ex.name)}` : nextEx ? esc(nextEx.name) : 'finish'}</small>
+        <div class="prow"><button class="btn" data-pl="more">+15 s</button><button class="btn hot" data-pl="skip">Skip rest</button></div></div>` : ''}
+      ${P.phase === 'timer' ? `<div class="prest"><span>Hold</span><b id="pRest">${Math.max(0, Math.ceil((P.timerEnd - Date.now()) / 1000))}</b><small>${esc(ex.name)} · set ${P.set} of ${it.sets}</small><div class="prow"><button class="btn" data-pl="timerdone">Finish set</button></div></div>` : ''}
+    </div>
+    <div class="pctl"><div class="seg" role="group" aria-label="View">${ex.view === 'side' ? `<button data-pv="side" aria-pressed="${P.view === 'side'}">Side</button><button data-pv="3d" aria-pressed="${P.view === '3d'}">3/4</button>` : '<button aria-pressed="true">Front</button>'}</div>
+      <div class="seg" role="group" aria-label="Demo speed">${SPEEDS.map(([l], k) => `<button data-ps="${k}" aria-pressed="${P.speed === k}">${l}</button>`).join('')}</div></div>
+    <div class="pinfo"><h2>${esc(ex.name)}</h2>
+      <div class="pset"><b>Set ${Math.min(P.set, it.sets)} of ${it.sets}</b><span>${timed ? `${it.secs} s hold` : `${it.reps} reps`}</span></div>
+      <div class="mus">${ex.primary.map(m => `<span class="chip p">${MNAME[m]}</span>`).join('')}${ex.secondary.slice(0, 2).map(m => `<span class="chip">${MNAME[m]}</span>`).join('')}</div>
+      <ul class="pcues">${ex.cues.slice(0, 3).map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>
+    <div class="pfoot">
+      ${P.phase === 'work' ? (timed ? `<button class="btn hot pbig" data-pl="timer">▶ Start ${it.secs} s hold</button>` : `<button class="btn hot pbig" data-pl="set">✓ Set done</button>`) : ''}
+      <div class="prow"><button class="btn" data-pl="prev" ${P.i === 0 ? 'disabled' : ''}>‹ Previous</button>${typeof liveLink === 'function' ? liveLink(ex.id) : ''}<button class="btn" data-pl="next">${P.i === n - 1 ? 'Finish' : 'Next ›'}</button></div>
+      ${nextEx ? `<p class="muted small" style="margin:8px 0 0">Up next: ${esc(nextEx.name)} · ${next.sets}×${nextEx.note ? next.secs + ' s' : next.reps}</p>` : ''}
+    </div>`;
+  FormFigure.animate($('#pFig'), ex, { slow: SPEEDS[P.speed][1], labels: P.view === 'side', view3d: P.view === '3d' && ex.view === 'side' });
+  if (P.phase === 'rest' || P.phase === 'timer') pTick = setInterval(() => {
+    const end = P.phase === 'rest' ? P.restEnd : P.timerEnd, left = Math.ceil((end - Date.now()) / 1000), b = $('#pRest'); if (b) b.textContent = Math.max(0, left);
+    if (left <= 0) { clearInterval(pTick); if (navigator.vibrate) try { navigator.vibrate([80, 60, 80]); } catch (e) {} if (P.phase === 'rest') { P.phase = 'work'; renderPlayer(); } else finishSet(); }
+  }, 250);
+}
+function finishSet() {
+  const it = P.items[P.i]; P.sets++;
+  if (P.set < it.sets) { P.set++; P.phase = 'rest'; P.restEnd = Date.now() + restFor(it) * 1000; }
+  else if (P.i < P.items.length - 1) { P.i++; P.set = 1; P.phase = 'rest'; P.restEnd = Date.now() + restFor(it) * 1000; }
+  else return finishWorkout();
+  renderPlayer();
+}
+function finishWorkout() {
+  const dt = dateOf(P.day); if (dt <= ymd(new Date()) && !log.done.includes(dt)) { log.done.push(dt); store.save('log'); }
+  P.phase = 'done'; renderPlayer();
+}
+$('#player').addEventListener('click', e => {
+  if (!P) return; const b = e.target.closest('button'); if (!b) return;
+  const a = b.dataset.pl;
+  if (b.dataset.ps) { P.speed = +b.dataset.ps; try { localStorage.setItem('fc:speed', P.speed); } catch (err) {} return renderPlayer(); }
+  if (b.dataset.pv) { P.view = b.dataset.pv; return renderPlayer(); }
+  if (a === 'close') return closePlayer();
+  if (a === 'set') return finishSet();
+  if (a === 'timer') { P.phase = 'timer'; P.timerEnd = Date.now() + P.items[P.i].secs * 1000; return renderPlayer(); }
+  if (a === 'timerdone') return finishSet();
+  if (a === 'more') { P.restEnd += 15000; return; }
+  if (a === 'skip') { P.phase = 'work'; return renderPlayer(); }
+  if (a === 'prev' && P.i > 0) { P.i--; P.set = 1; P.phase = 'work'; return renderPlayer(); }
+  if (a === 'next') { if (P.i < P.items.length - 1) { P.i++; P.set = 1; P.phase = 'work'; return renderPlayer(); } return finishWorkout(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && P) closePlayer(); });
 
 // ---------- PROGRESS: weekly check-in photos (kept on this phone only) + weight trend
 const pdb = {
