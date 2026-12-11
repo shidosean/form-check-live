@@ -1,6 +1,6 @@
 {
-  "name": "Form Check Live",
-  "short_name": "Form Check",
+  "name": "MuscleSire Live",
+  "short_name": "MuscleSire",
   "description": "Live exercise form coach: on-device body tracking, rep counting and spoken cues.",
   "start_url": "./",
   "scope": "./",

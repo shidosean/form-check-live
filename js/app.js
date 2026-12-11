@@ -1,4 +1,4 @@
-// Form Check Live: camera, on-device body tracking (MediaPipe Pose Landmarker), overlay, voice and set summary.
+// MuscleSire Live: camera, on-device body tracking (MediaPipe Pose Landmarker), overlay, voice and set summary.
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
 const MODELS = {
   lite: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
@@ -222,11 +222,11 @@ function showSummary(s, ex, secs) {
       <h2>Every rep</h2><div class="replist" style="margin:8px 0 14px">${s.list.map(r => `<span class="rp" style="background:${ST[r.st]}" title="${esc(r.faults.join(', ') || 'Good rep')}">${r.n}</span>`).join('')}</div>
       ${s.faults.length ? `<h2>Fix next set</h2>${s.faults.slice(0, 4).map(f => `<div class="fault" style="border-color:${ST[f.st]}"><h3>${esc(f.title)} <span style="color:var(--mute);font-weight:500">· ${f.n} of ${s.reps} reps</span></h3><p>Cue: “${esc(f.cue)}”</p></div>`).join('')}` : '<div class="fault" style="border-color:#22C55E"><h3>Clean set</h3><p>Every rep met the standard. Add a little weight or a couple of reps next time.</p></div>'}`;
   }
-  S.innerHTML = `<div class="top"><div class="logo"><i></i>Form Check</div><span class="live-dot">Set done</span></div>${body}
+  S.innerHTML = `<div class="top"><div class="logo"><img src="icons/icon.svg" alt="" width="30" height="30">MuscleSire</div><span class="live-dot">Set done</span></div>${body}
     <div class="btns"><button class="btn hot" id="again">Go again</button><button class="btn" id="change">Change exercise</button>
     ${recURL ? `<a class="btn" href="${recURL}" download="form-check-${esc(opt.ex)}.${recExt}">Download marked-up video</a>` : ''}
-    <a class="btn" href="${FORM_CHECK_URL}">Open Form Check</a></div>
-    <p class="note">For a detailed rep-by-rep review with the correct-way figure, film a set and use the Check tab in Form Check.</p>`;
+    <a class="btn" href="${FORM_CHECK_URL}">Open MuscleSire</a></div>
+    <p class="note">For a detailed rep-by-rep review with the correct-way figure, film a set and use the Check tab in MuscleSire.</p>`;
   $('#sum').classList.add('on'); $('#home').hidden = true;
   $('#again').onclick = () => { $('#sum').classList.remove('on'); startSet(); };
   $('#change').onclick = () => { $('#sum').classList.remove('on'); $('#home').hidden = false; renderHome(); scrollTo(0, 0); };

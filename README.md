@@ -1,4 +1,4 @@
-# Form Check Live
+# MuscleSire Live
 
 A live exercise coach that runs in the phone's browser. Prop the phone up, press start and train:
 the page tracks your body on the phone, counts reps, measures each one against coaching standards
@@ -27,4 +27,4 @@ Link straight to an exercise with `?ex=pushup` (any id from `js/engine.js`).
 ## Notes
 
 General coaching guidance, not medical advice. Thresholds follow the same standards as the
-Form Check clip review (NSCA exercise technique guidance and the studies it cites).
+MuscleSire clip review (NSCA exercise technique guidance and the studies it cites).

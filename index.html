@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Form Check Live</title>
+<title>MuscleSire Live</title>
 <meta name="description" content="Live exercise form coach: your phone tracks your body, counts reps and speaks coaching cues while you train. Runs on your phone; no video is uploaded.">
 <meta name="theme-color" content="#0C0E11">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MuscleSire">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -22,7 +23,7 @@ button,select{font:inherit;color:inherit}button{cursor:pointer}
 .wrap{max-width:760px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .top{display:flex;align-items:center;gap:10px;margin-bottom:18px}
 .logo{display:flex;align-items:center;gap:10px;font-family:"Barlow Condensed";font-weight:700;font-style:italic;font-size:26px}
-.logo i{display:block;width:30px;height:30px;border-radius:9px;background:var(--hot);position:relative}
+.logo img{display:block;border-radius:9px}.logo i{display:block;width:30px;height:30px;border-radius:9px;background:var(--hot);position:relative}
 .logo i::after{content:"";position:absolute;inset:8px 6px;border:3px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-2px)}
 .live-dot{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--hot)}.live-dot::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--hot);box-shadow:0 0 8px var(--hot)}
 .hero h1{font-size:clamp(38px,9vw,56px)}.hero p{color:var(--mute);margin:8px 0 18px}
@@ -96,7 +97,7 @@ button,select{font:inherit;color:inherit}button{cursor:pointer}
 </head>
 <body>
 <main class="wrap" id="home">
-  <div class="top"><div class="logo"><i></i>Form Check</div><span class="live-dot">Live coach</span></div>
+  <div class="top"><div class="logo"><img src="icons/icon.svg" alt="" width="30" height="30">MuscleSire</div><span class="live-dot">Live coach</span></div>
   <section class="hero"><h1>Train. I'll watch.</h1><p>Your phone tracks your body as you move, counts every rep, and tells you out loud what to fix. Nothing is uploaded: the tracking runs on your phone.</p></section>
 
   <section class="card"><h2>1. Exercise</h2><div class="chips" id="exList"></div></section>

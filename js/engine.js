@@ -1,4 +1,4 @@
-/* Form Check Live: the coaching engine.
+/* MuscleSire Live: the coaching engine.
  * Pure logic, no DOM: smooths the tracked body points, picks the side facing the camera, counts reps,
  * measures each rep against coaching standards and decides what to say. Unit-tested in test/engine.test.js.
  * Landmark indices follow MediaPipe Pose (33 points). Coordinates must be aspect-correct (x scaled by width/height).
