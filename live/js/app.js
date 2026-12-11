@@ -35,6 +35,73 @@ const qp = new URLSearchParams(location.search).get('ex');
 const opt = { ex: E.EX[qp] ? qp : store.get('ex', 'squat'), voice: store.get('voice', true), rec: store.get('rec', false), facing: store.get('facing', 'environment'), acc: store.get('acc', 'lite') };
 if (!E.EX[opt.ex]) opt.ex = 'squat';
 
+// ---- workout mode: the day's plan from MuscleSire, ?w=id:sets:reps:secs,...&day=mon&date=YYYY-MM-DD
+const WQ = new URLSearchParams(location.search);
+const WK = (() => {
+  const w = WQ.get('w'); if (!w) return null;
+  const list = w.split(',').map(x => { const [id, s, r, t] = x.split(':'); return { id, sets: Math.max(1, Math.min(10, +s || 3)), reps: Math.max(1, Math.min(100, +r || 10)), secs: Math.max(5, Math.min(600, +t || 30)) }; }).filter(x => E.EX[x.id]);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(WQ.get('date') || '') ? WQ.get('date') : null;
+  return list.length ? { list, day: WQ.get('day'), date, i: 0, set: 1, results: [], t0: 0, restEnd: 0, tick: 0 } : null;
+})();
+const BIGL = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'bench-press', 'ohp', 'leg-press', 'bent-row', 'pullup', 'chinup', 'hip-thrust', 'incline-press', 'db-bench', 'db-press', 'goblet-squat', 'split-squat', 'dips', 'lat-pulldown', 'cable-row']);
+const wkCur = () => WK.list[WK.i];
+function wkHud() {
+  if (!WK) return; const c = wkCur(), ex = E.EX[c.id];
+  let el = $('#wkInfo'); if (!el) { el = document.createElement('div'); el.id = 'wkInfo'; el.className = 'wkinfo'; $('.hud').append(el); }
+  el.textContent = `${ex.name} · set ${WK.set} of ${c.sets} · ${ex.hold ? c.secs + ' s' : c.reps + ' reps'}`;
+}
+async function countdownGo() {
+  const C = $('#count'); C.classList.add('on');
+  for (const n of ['3', '2', '1']) { C.textContent = n; speak(n, 2); await new Promise(r => setTimeout(r, 900)); if (!running) return false; }
+  C.textContent = 'Go'; speak(E.EX[opt.ex].hold ? 'Hold' : 'Go', 2); setTimeout(() => C.classList.remove('on'), 500);
+  session = E.createSession(opt.ex); lastOut = null; $('#last').hidden = true; $('#repN').textContent = '0'; armed = true; wkHud();
+  return true;
+}
+function wkSetDone(manual) {
+  if (!WK || !armed) return; armed = false;
+  const c = wkCur(); WK.results.push({ id: c.id, set: WK.set, sum: session.summary() });
+  let changed = false;
+  if (WK.set < c.sets) WK.set++;
+  else if (WK.i < WK.list.length - 1) { WK.i++; WK.set = 1; changed = true; }
+  else { speak('Workout complete. Great work.', 2); return wkFinish(); }
+  const n = wkCur(), ex = E.EX[n.id], rest = changed ? 90 : (E.EX[c.id].hold ? 45 : BIGL.has(c.id) ? 90 : 60);
+  if (changed) { opt.ex = n.id; }
+  speak(manual ? 'Rest.' : `Set complete. Rest ${rest} seconds.`, 2);
+  WK.restEnd = Date.now() + rest * 1000;
+  let ov = $('#restov'); if (!ov) { ov = document.createElement('div'); ov.id = 'restov'; ov.className = 'restov'; $('#live').append(ov); }
+  ov.innerHTML = `<div><span>Rest</span><b id="restN">${rest}</b><p>Next: ${esc(ex.name)} · set ${WK.set} of ${n.sets} · ${ex.hold ? n.secs + ' s' : n.reps + ' reps'}</p>
+    ${changed ? `<p class="setup">${esc(CAM[ex.cam || 'side'][0])}<br>${esc(CAM[ex.cam || 'side'][1])}</p>` : ''}
+    <div class="rb"><button data-r="more">+15 s</button><button data-r="skip" class="hot">Start now</button></div></div>`;
+  ov.classList.add('on');
+  clearInterval(WK.tick); let said = false;
+  WK.tick = setInterval(() => {
+    const left = Math.ceil((WK.restEnd - Date.now()) / 1000), b = $('#restN'); if (b) b.textContent = Math.max(0, left);
+    if (left === 10 && !said) { said = true; speak(`Ten seconds. Next, ${ex.name}.`, 2); }
+    if (left <= 0) wkResume();
+  }, 250);
+}
+async function wkResume() { clearInterval(WK.tick); const ov = $('#restov'); if (ov) ov.classList.remove('on'); if (running) await countdownGo(); }
+document.addEventListener('click', e => { const b = e.target.closest('#restov [data-r]'); if (!b || !WK) return; if (b.dataset.r === 'more') WK.restEnd += 15000; else wkResume(); });
+async function wkFinish() {
+  clearInterval(WK.tick); armed = false; running = false; cancelAnimationFrame(raf);
+  if (rec) { const r = rec; rec = null; const done = new Promise(ok => r.onstop = ok); r.stop(); await done; if (recURL) URL.revokeObjectURL(recURL); recURL = URL.createObjectURL(new Blob(recParts, { type: r.mime.split(';')[0] })); recExt = r.mime.includes('mp4') ? 'mp4' : 'webm'; }
+  const ov = $('#restov'); if (ov) ov.classList.remove('on');
+  exitLive();
+  // mark the day completed in MuscleSire (same website, same phone)
+  const today = new Date(), ymdL = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const sets = WK.results.length, finished = sets > 0;
+  if (finished && WK.date && WK.date <= ymdL) { try { const lg = JSON.parse(localStorage.getItem('fc:log') || '{"done":[]}'); lg.done = Array.isArray(lg.done) ? lg.done : []; if (!lg.done.includes(WK.date)) lg.done.push(WK.date); localStorage.setItem('fc:log', JSON.stringify(lg)); } catch (e) {} }
+  const byEx = []; for (const r of WK.results) { let g = byEx.find(x => x.id === r.id); if (!g) byEx.push(g = { id: r.id, sets: 0, reps: 0, scores: [], faults: {} }); g.sets++; g.reps += r.sum.reps; for (const x of r.sum.list) g.scores.push(x.score); for (const f of r.sum.faults) g.faults[f.title] = (g.faults[f.title] || 0) + f.n; if (r.sum.hold) g.hold = (g.hold || 0) + r.sum.hold.good; }
+  const all = byEx.flatMap(g => g.scores), avg = all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : 0, mins = Math.max(1, Math.round((Date.now() - WK.t0) / 60000));
+  $('#sumIn').innerHTML = `<div class="top"><div class="logo"><img src="icons/icon.svg" alt="" width="30" height="30">MuscleSire</div><span class="live-dot">Workout done</span></div>
+    <div class="score">${ring(avg)}<div><h1>${finished ? 'Workout complete' : 'Workout ended'}</h1><p class="note" style="margin:4px 0 0">${sets} set${sets === 1 ? '' : 's'} · ${mins} min · average form score</p></div></div>
+    ${byEx.map(g => { const ex = E.EX[g.id], a = g.scores.length ? Math.round(g.scores.reduce((x, y) => x + y, 0) / g.scores.length) : null, top = Object.entries(g.faults).sort((x, y) => y[1] - x[1])[0];
+      return `<div class="fault" style="border-color:${a == null ? '#98A1AD' : a >= 85 ? ST.green : a >= 65 ? ST.amber : ST.red}"><h3>${esc(ex.name)} <span style="color:var(--mute);font-weight:500">· ${g.sets} set${g.sets === 1 ? '' : 's'}${ex.hold ? ` · ${Math.round(g.hold || 0)} s good form` : ` · ${g.reps} reps`}${a != null ? ` · ${a}/100` : ''}</span></h3><p>${top ? `Most common: ${esc(top[0])} (${top[1]}×)` : 'Clean, no faults flagged.'}</p></div>`; }).join('')}
+    ${finished && WK.date ? '<p class="note">Marked as completed in your MuscleSire plan.</p>' : ''}
+    <div class="btns"><a class="btn hot" href="../">Back to MuscleSire</a>${recURL ? `<a class="btn" href="${recURL}" download="musclesire-workout.${recExt}">Download marked-up video</a>` : ''}</div>`;
+  $('#sum').classList.add('on'); $('#home').hidden = true;
+}
+
 function renderHome() {
   const ids = (CATS.find(c => c[0] === cat) || CATS[0])[1];
   $('#exList').innerHTML = `<div class="cats">${CATS.map(([c, l]) => `<button class="cat" data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c)} <small>${l.length}</small></button>`).join('')}</div>
@@ -44,6 +111,14 @@ function renderHome() {
   document.querySelectorAll('#optCam button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === opt.facing));
   document.querySelectorAll('#optAcc button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === opt.acc));
   $('#start').textContent = `Start live coaching: ${E.EX[opt.ex].name.toLowerCase()}`;
+  if (WK) {
+    opt.ex = WK.list[0].id;
+    $('.hero h1').textContent = 'Live workout'; $('.hero p').textContent = 'I\'ll count every rep, call out fixes, time your rests and move you through the whole plan. The camera stays on between sets.';
+    $('#exList').closest('.card').querySelector('h2').textContent = `1. Your workout${WK.day ? ' · ' + WK.day[0].toUpperCase() + WK.day.slice(1) : ''}`;
+    $('#exList').innerHTML = `<ol class="wklist">${WK.list.map(x => `<li><b>${esc(E.EX[x.id].name)}</b><span>${x.sets} × ${E.EX[x.id].hold ? x.secs + ' s' : x.reps + ' reps'}</span></li>`).join('')}</ol><p class="note">Change the plan in MuscleSire. Move the phone between exercises when the rest screen tells you how.</p>`;
+    $('#camSteps').innerHTML = CAM[camKind(opt.ex)].map(t => `<li>${esc(t)}</li>`).join('');
+    $('#start').textContent = `Start live workout: ${WK.list.length} exercises`;
+  }
 }
 $('#exList').addEventListener('click', e => { const c = e.target.closest('[data-cat]'); if (c) { cat = c.dataset.cat; renderHome(); return; } const b = e.target.closest('[data-ex]'); if (!b) return; opt.ex = b.dataset.ex; store.set('ex', opt.ex); renderHome(); });
 $('#optVoice').addEventListener('click', () => { opt.voice = !opt.voice; store.set('voice', opt.voice); renderHome(); });
@@ -180,6 +255,11 @@ function handle(o) {
     if (navigator.vibrate) try { navigator.vibrate(r.st === 'green' ? 30 : [40, 60, 40]); } catch (e) {}
   }
   if (o.say) speak(o.say, o.prio);
+  if (WK && armed) {
+    const c = wkCur();
+    if (!session.ex.hold) { $('#repLabel').textContent = `of ${c.reps} reps · set ${WK.set}/${c.sets}`; if (session.reps.length >= c.reps) wkSetDone(false); }
+    else { $('#repLabel').textContent = `of ${c.secs} s · set ${WK.set}/${c.sets}`; if (o.hold && o.hold.good >= c.secs) wkSetDone(false); }
+  }
 }
 
 async function startSet() {
@@ -217,8 +297,9 @@ async function endSet() {
   showSummary(sum, ex, secs);
 }
 function exitLive() { running = false; cancelAnimationFrame(raf); stopCamera(); $('#live').classList.remove('on'); $('#home').hidden = false; try { wake && wake.release(); } catch (e) {} wake = null; if ('speechSynthesis' in window) speechSynthesis.cancel(); }
-$('#stop').addEventListener('click', endSet);
-$('#start').addEventListener('click', startSet);
+$('#stop').addEventListener('click', () => WK ? wkFinish() : endSet());
+$('#start').addEventListener('click', async () => { if (WK) { WK.i = 0; WK.set = 1; WK.results = []; WK.t0 = Date.now(); opt.ex = WK.list[0].id; await startSet(); wkHud(); addSetBtn(); } else startSet(); });
+function addSetBtn() { if (!WK || $('#setDone')) return; const b = document.createElement('button'); b.id = 'setDone'; b.className = 'stop'; b.innerHTML = '✓ Set done'; b.style.background = 'var(--hot)'; b.style.color = '#fff'; b.addEventListener('click', () => wkSetDone(true)); $('.bottom').prepend(b); $('#stop').lastChild.textContent = 'End workout'; }
 $('#tbVoice').addEventListener('click', e => { opt.voice = !opt.voice; store.set('voice', opt.voice); e.currentTarget.setAttribute('aria-pressed', opt.voice); if (!opt.voice) speechSynthesis.cancel(); });
 $('#tbFlip').addEventListener('click', async () => { opt.facing = opt.facing === 'user' ? 'environment' : 'user'; store.set('facing', opt.facing); try { await startCamera(); } catch (e) { showCue('Could not switch camera', 'red'); } });
 

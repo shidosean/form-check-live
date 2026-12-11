@@ -7,6 +7,8 @@ const todayKey = DAYS[(new Date().getDay() + 6) % 7];
 const MNAME = { quads: 'Quads', hams: 'Hamstrings', glutes: 'Glutes', calves: 'Calves', adductors: 'Inner thighs', hipflexors: 'Hip flexors', chest: 'Chest', abs: 'Abs', obliques: 'Obliques', serratus: 'Serratus', lats: 'Lats', upperback: 'Upper back', lowerback: 'Lower back', traps: 'Traps', delts: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms' };
 const LIVE = !window.claude ? 'live/' : 'https://shidosean.github.io/form-check-live/live/', LIVE_EX = ['squat', 'bw-squat', 'goblet-squat', 'lunge', 'pushup', 'plank', 'rdl', 'deadlift', 'ohp', 'curl'];
 const liveLink = (id, cls = 'btn') => BY[id] ? `<a class="${cls}" href="${LIVE}?ex=${encodeURIComponent(id)}"${STANDALONE ? '' : ' target="_blank" rel="noopener"'}>● Go live</a>` : '';
+const liveWorkoutHref = day => `${LIVE}?w=${encodeURIComponent(week[day].items.filter(it => BY[it.id]).map(it => `${it.id}:${it.sets}:${it.reps}:${it.secs}`).join(','))}&day=${day}&date=${dateOf(day)}`;
+const liveWorkoutLink = (day, cls = 'btn') => `<a class="${cls}" href="${liveWorkoutHref(day)}"${STANDALONE ? '' : ' target="_blank" rel="noopener"'}>● Live workout</a>`;
 const MINFO = { quads: 'Front of the thigh. Straightens the knee to drive you up.', hams: 'Back of the thigh. Bends the knee and pulls the hips through.', glutes: 'Your bum. The strongest hip muscle: drives the hips forward and up.', calves: 'Lower leg. Points the foot and pushes you onto your toes.', adductors: 'Inner thigh. Helps power you out of the bottom and keeps the knees steady.', hipflexors: 'Front of the hip. Lifts the knees and legs.', chest: 'Pecs. Push the arms forward and bring them together.', abs: 'Six-pack. Brace the trunk and curl the ribs toward the hips.', obliques: 'Sides of the waist. Brace and stop the trunk twisting.', serratus: 'Along the ribs under the armpit. Moves and steadies the shoulder blades.', lats: 'The wide back muscles. Pull the arms down and back.', upperback: 'Between the shoulder blades. Squeezes them together and holds posture.', lowerback: 'Spinal erectors. Keep the spine straight under load.', traps: 'Top of the shoulders. Shrug and steady the shoulder blades.', delts: 'Shoulder caps. Lift and press the arms.', biceps: 'Front of the upper arm. Bends the elbow.', triceps: 'Back of the upper arm. Straightens the elbow.', forearms: 'Grip and wrist strength.' };
 const GROUPS = [['Chest', ['chest']], ['Back', ['lats', 'upperback']], ['Shoulders', ['delts']], ['Biceps', ['biceps']], ['Triceps', ['triceps']], ['Quads', ['quads']], ['Hamstrings', ['hams']], ['Glutes', ['glutes']], ['Calves', ['calves']], ['Core', ['abs', 'obliques']]];
 const ICON = {
@@ -100,7 +102,7 @@ function renderPlan() {
   const swap = w.alt && !w.rest ? `<button class="chip" data-act="swap" aria-label="${w.mode === 'home' ? 'Home' : 'Gym'} workout, switch to ${w.mode === 'home' ? 'gym' : 'home'}">${ICON.swap}${w.mode === 'home' ? 'Home' : 'Gym'}</button>` : '';
   $('#dayCard').innerHTML = `<div class="dayhead"><h2>${DAYN[di]}</h2>${swap}
     <button class="chip" data-act="rest" aria-pressed="${w.rest}">Rest day</button></div>
-    ${!w.rest && w.items.length ? `<div class="startbar"><button class="btn hot pstart" data-act="start">▶ Start workout</button><small>${w.items.length} exercises · ${w.items.reduce((a, it) => a + it.sets, 0)} sets</small></div>` : ''}${body}
+    ${!w.rest && w.items.length ? `<div class="startbar"><button class="btn hot pstart" data-act="start">▶ Start workout</button>${liveWorkoutLink(selDay, 'btn pstart plive')}<small>${w.items.length} exercises · ${w.items.reduce((a, it) => a + it.sets, 0)} sets</small></div>` : ''}${body}
     ${!w.rest && w.items.length ? (isDone(selDay) ? `<div class="donebar on"><button class="btn donebtn" data-act="undone" aria-pressed="true"><span>✓</span> Session completed</button><small>Tap to undo</small></div>`
       : dateOf(selDay) > ymd(new Date()) ? `<div class="donebar"><button class="btn donebtn" disabled>Mark completed on ${DAYN[di]}</button></div>`
       : `<div class="donebar"><button class="btn hot donebtn" data-act="done"><span>✓</span> Mark session completed</button></div>`) : ''}
@@ -948,7 +950,7 @@ function renderPlayer() {
   }
   const next = P.items[P.i + 1], nextEx = next && BY[next.id];
   el.innerHTML = `<div class="ptop"><button class="icon" data-pl="close" aria-label="Close workout">${ICON.x}</button>
-      <div class="pprog"><span>Exercise ${P.i + 1} of ${n}</span><i><b style="width:${doneSets / totalSets * 100}%"></b></i></div></div>
+      <div class="pprog"><span>Exercise ${P.i + 1} of ${n}</span><i><b style="width:${doneSets / totalSets * 100}%"></b></i></div>${liveWorkoutLink(P.day, 'btn plivesm')}</div>
     <div class="pstage stage"><canvas id="pFig"></canvas>
       ${P.phase === 'rest' ? `<div class="prest"><span>Rest</span><b id="pRest">${Math.max(0, Math.ceil((P.restEnd - Date.now()) / 1000))}</b><small>Next: ${P.set <= it.sets ? `set ${P.set} of ${esc(ex.name)}` : nextEx ? esc(nextEx.name) : 'finish'}</small>
         <div class="prow"><button class="btn" data-pl="more">+15 s</button><button class="btn hot" data-pl="skip">Skip rest</button></div></div>` : ''}

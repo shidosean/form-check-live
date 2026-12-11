@@ -74,6 +74,11 @@ button,select{font:inherit;color:inherit}button{cursor:pointer}
 .stop i{width:14px;height:14px;border-radius:3px;background:var(--bad)}
 .recdot{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700}.recdot::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--bad);animation:bl 1s infinite}
 @keyframes bl{50%{opacity:.2}}
+.wkinfo{position:absolute;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 34px);transform:translateX(-50%);background:var(--hot);color:#fff;border-radius:99px;padding:5px 14px;font-size:13px;font-weight:700;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+.restov{position:absolute;inset:0;z-index:5;display:none;place-items:center;text-align:center;background:rgba(12,14,17,.9);color:#fff;padding:24px}.restov.on{display:grid}
+.restov span{font-weight:700;color:#FF8A5C}.restov b{display:block;font-family:"Barlow Condensed";font-size:120px;line-height:.9;font-variant-numeric:tabular-nums}.restov p{margin:8px auto 0;max-width:360px;color:#C9CED6}.restov .setup{background:#1A1E24;border-radius:12px;padding:10px 12px;font-size:14px}
+.restov .rb{display:flex;gap:10px;justify-content:center;margin-top:18px}.restov .rb button{min-height:52px;padding:0 22px;border-radius:99px;border:1px solid #3A414B;background:#262B33;color:#fff;font-weight:700;font-size:16px}.restov .rb .hot{background:var(--hot);border-color:var(--hot)}
+.wklist{margin:0;padding-left:22px}.wklist li{margin:6px 0}.wklist li span{display:block;color:var(--mute);font-size:14px}
 .count{position:absolute;inset:0;display:none;place-items:center;font-family:"Barlow Condensed";font-weight:700;font-size:38vw;color:#fff;text-shadow:0 0 40px rgba(255,90,31,.8);background:rgba(0,0,0,.25)}
 .count.on{display:grid}
 .load{position:absolute;inset:0;display:none;place-items:center;text-align:center;background:#0C0E11;padding:24px}
@@ -142,7 +147,7 @@ button,select{font:inherit;color:inherit}button{cursor:pointer}
 
 <section id="sum" aria-label="Set summary"><div class="wrap" id="sumIn"></div></section>
 
-<script src="js/engine.js?v=4"></script>
-<script type="module" src="js/app.js?v=4"></script>
+<script src="js/engine.js?v=9"></script>
+<script type="module" src="js/app.js?v=9"></script>
 </body>
 </html>
