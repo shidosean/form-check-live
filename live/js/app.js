@@ -41,7 +41,8 @@ const WK = (() => {
   const w = WQ.get('w'); if (!w) return null;
   const list = w.split(',').map(x => { const [id, s, r, t] = x.split(':'); return { id, sets: Math.max(1, Math.min(10, +s || 3)), reps: Math.max(1, Math.min(100, +r || 10)), secs: Math.max(5, Math.min(600, +t || 30)) }; }).filter(x => E.EX[x.id]);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(WQ.get('date') || '') ? WQ.get('date') : null;
-  return list.length ? { list, day: WQ.get('day'), date, i: 0, set: 1, results: [], t0: 0, restEnd: 0, tick: 0 } : null;
+  const i0 = Math.max(0, Math.min(list.length - 1, +WQ.get('i') || 0)), s0 = Math.max(1, Math.min(list[i0].sets, +WQ.get('s') || 1));
+  return list.length ? { list, i0, s0, day: WQ.get('day'), date, i: i0, set: s0, results: [], t0: 0, restEnd: 0, tick: 0 } : null;
 })();
 const BIGL = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'bench-press', 'ohp', 'leg-press', 'bent-row', 'pullup', 'chinup', 'hip-thrust', 'incline-press', 'db-bench', 'db-press', 'goblet-squat', 'split-squat', 'dips', 'lat-pulldown', 'cable-row']);
 const wkCur = () => WK.list[WK.i];
@@ -112,12 +113,12 @@ function renderHome() {
   document.querySelectorAll('#optAcc button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === opt.acc));
   $('#start').textContent = `Start live coaching: ${E.EX[opt.ex].name.toLowerCase()}`;
   if (WK) {
-    opt.ex = WK.list[0].id;
+    opt.ex = WK.list[WK.i0].id;
     $('.hero h1').textContent = 'Live workout'; $('.hero p').textContent = 'I\'ll count every rep, call out fixes, time your rests and move you through the whole plan. The camera stays on between sets.';
     $('#exList').closest('.card').querySelector('h2').textContent = `1. Your workout${WK.day ? ' · ' + WK.day[0].toUpperCase() + WK.day.slice(1) : ''}`;
-    $('#exList').innerHTML = `<ol class="wklist">${WK.list.map(x => `<li><b>${esc(E.EX[x.id].name)}</b><span>${x.sets} × ${E.EX[x.id].hold ? x.secs + ' s' : x.reps + ' reps'}</span></li>`).join('')}</ol><p class="note">Change the plan in MuscleSire. Move the phone between exercises when the rest screen tells you how.</p>`;
+    $('#exList').innerHTML = `<ol class="wklist">${WK.list.map((x, k) => `<li${k < WK.i0 ? ' class="past"' : ''}><b>${esc(E.EX[x.id].name)}</b><span>${k === WK.i0 && WK.s0 > 1 ? `from set ${WK.s0} · ` : ''}${x.sets} × ${E.EX[x.id].hold ? x.secs + ' s' : x.reps + ' reps'}</span></li>`).join('')}</ol><p class="note">Change the plan in MuscleSire. Move the phone between exercises when the rest screen tells you how.</p>`;
     $('#camSteps').innerHTML = CAM[camKind(opt.ex)].map(t => `<li>${esc(t)}</li>`).join('');
-    $('#start').textContent = `Start live workout: ${WK.list.length} exercises`;
+    $('#start').textContent = WK.i0 || WK.s0 > 1 ? `Carry on live: ${E.EX[opt.ex].name.toLowerCase()}, set ${WK.s0}` : `Start live workout: ${WK.list.length} exercises`;
   }
 }
 $('#exList').addEventListener('click', e => { const c = e.target.closest('[data-cat]'); if (c) { cat = c.dataset.cat; renderHome(); return; } const b = e.target.closest('[data-ex]'); if (!b) return; opt.ex = b.dataset.ex; store.set('ex', opt.ex); renderHome(); });
@@ -298,7 +299,7 @@ async function endSet() {
 }
 function exitLive() { running = false; cancelAnimationFrame(raf); stopCamera(); $('#live').classList.remove('on'); $('#home').hidden = false; try { wake && wake.release(); } catch (e) {} wake = null; if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 $('#stop').addEventListener('click', () => WK ? wkFinish() : endSet());
-$('#start').addEventListener('click', async () => { if (WK) { WK.i = 0; WK.set = 1; WK.results = []; WK.t0 = Date.now(); opt.ex = WK.list[0].id; await startSet(); wkHud(); addSetBtn(); } else startSet(); });
+$('#start').addEventListener('click', async () => { if (WK) { WK.i = WK.i0; WK.set = WK.s0; WK.results = []; WK.t0 = Date.now(); opt.ex = WK.list[WK.i0].id; await startSet(); wkHud(); addSetBtn(); } else startSet(); });
 function addSetBtn() { if (!WK || $('#setDone')) return; const b = document.createElement('button'); b.id = 'setDone'; b.className = 'stop'; b.innerHTML = '✓ Set done'; b.style.background = 'var(--hot)'; b.style.color = '#fff'; b.addEventListener('click', () => wkSetDone(true)); $('.bottom').prepend(b); $('#stop').lastChild.textContent = 'End workout'; }
 $('#tbVoice').addEventListener('click', e => { opt.voice = !opt.voice; store.set('voice', opt.voice); e.currentTarget.setAttribute('aria-pressed', opt.voice); if (!opt.voice) speechSynthesis.cancel(); });
 $('#tbFlip').addEventListener('click', async () => { opt.facing = opt.facing === 'user' ? 'environment' : 'user'; store.set('facing', opt.facing); try { await startCamera(); } catch (e) { showCue('Could not switch camera', 'red'); } });
