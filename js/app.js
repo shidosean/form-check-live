@@ -108,6 +108,7 @@ function renderPlan() {
   $$('#dayCard canvas[data-thumb]').forEach(c => thumb(c, BY[c.dataset.thumb]));
   renderVolume();
 }
+$('#volCard').addEventListener('click', e => { if (e.target.closest('[data-act=checkin]')) { go('fuel'); setTimeout(() => { const p = $('#progress'); if (p) p.scrollIntoView({ block: 'start' }); }, 120); } });
 function renderVolume() {
   const sets = Object.fromEntries(GROUPS.map(g => [g[0], 0]));
   for (const d of DAYS) if (!week[d].rest) for (const it of week[d].items) {
@@ -117,7 +118,8 @@ function renderVolume() {
   const days = DAYS.filter(d => !week[d].rest && week[d].items.length).length;
   const planned = DAYS.filter(d => !week[d].rest && week[d].items.length), doneN = planned.filter(isDone).length, mon = dateOf('mon');
   const weeksIn = (() => { let n = 0; const t = new Date(mon + 'T12:00:00'); for (;;) { const a = ymd(t), e = new Date(t); e.setDate(e.getDate() + 6); const b = ymd(e); if (log.done.some(x => x >= a && x <= b)) { n++; t.setDate(t.getDate() - 7); } else break; } return n; })();
-  $('#volCard').innerHTML = `<h2>This week</h2><div class="prog"><b>${doneN}<small>/${planned.length}</small></b><span>sessions done${doneN && doneN === planned.length ? ' · full week ✓' : ''}</span></div>
+  const lastW = (log.w || []).map(x => x[0]).sort().pop(), dueIn = lastW ? daysAgo(lastW) : null;
+  $('#volCard').innerHTML = `${dueIn == null || dueIn >= 7 ? `<button class="checkin" data-act="checkin"><b>Weekly check-in ${dueIn == null ? '' : 'due'}</b><span>${dueIn == null ? 'Log your weight and progress photos to track change.' : `Last one ${dueIn} days ago.`} Open →</span></button>` : ''}<h2>This week</h2><div class="prog"><b>${doneN}<small>/${planned.length}</small></b><span>sessions done${doneN && doneN === planned.length ? ' · full week ✓' : ''}</span></div>
     <div class="vbar" style="margin:6px 0 4px"><i style="width:${planned.length ? doneN / planned.length * 100 : 0}%"></i></div>
     <p class="muted small" style="margin:6px 0 16px">${log.done.length} session${log.done.length === 1 ? '' : 's'} completed in total${weeksIn > 1 ? ` · ${weeksIn} weeks in a row` : ''}.</p>
     <h2>Weekly sets per muscle</h2><p class="muted small">${days} training day${days === 1 ? '' : 's'}. Aim for about 10–20 hard sets per muscle a week for growth (half credit for helper muscles). Marks show 10 and 20.</p>
@@ -844,7 +846,7 @@ function renderFuel() {
     <label class="wide">Activity<select id="fAct">${ACT.map(([v, t]) => `<option value="${v}" ${+fuel.act === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="wide">Training days a week<div class="seg" role="group">${[2, 3, 4, 5, 6].map(n => `<button data-days="${n}" aria-pressed="${+fuel.days === n}">${n}</button>`).join('')}</div></label>
     <label class="wide">Where you train<div class="seg" role="group"><button data-where="gym" aria-pressed="${fuel.where !== 'home'}">Gym</button><button data-where="home" aria-pressed="${fuel.where === 'home'}">Home (dumbbells)</button></div></label>`;
-  renderGoals(); fuelOut();
+  renderGoals(); fuelOut(); renderProgress();
 }
 function renderGoals() {
   const S = fuelStats();
@@ -913,6 +915,124 @@ $('#fuelForm').addEventListener('input', e => {
   if (e.target.id === 'fBf') fuel.bf = n('fBf') > 2 && n('fBf') < 60 ? n('fBf') : 0;
   if (e.target.id === 'fAct') fuel.act = +e.target.value;
   store.save('fuel'); renderGoals(); fuelOut();
+});
+
+// ---------- PROGRESS: weekly check-in photos (kept on this phone only) + weight trend
+const pdb = {
+  db: null,
+  async open() {
+    if (this.db) return this.db;
+    if (!('indexedDB' in window)) throw new Error('no idb');
+    this.db = await new Promise((ok, bad) => { const r = indexedDB.open('musclesire', 1); r.onupgradeneeded = () => r.result.createObjectStore('checkins', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); setTimeout(() => bad(new Error('idb timeout')), 4000); });
+    return this.db;
+  },
+  async tx(mode, fn) { const db = await this.open(); return new Promise((ok, bad) => { const t = db.transaction('checkins', mode), st = t.objectStore('checkins'), r = fn(st); t.oncomplete = () => ok(r && r.result); t.onerror = () => bad(t.error); }); },
+  all() { return this.tx('readonly', st => st.getAll()).then(a => (a || []).sort((x, y) => x.date < y.date ? -1 : 1)); },
+  put(e) { return this.tx('readwrite', st => st.put(e)); },
+  del(id) { return this.tx('readwrite', st => st.delete(id)); },
+};
+let checkins = [], pOK = true, pUrls = [], draft = null, cmp = { a: null, b: null, view: 'front', n: -1 };
+const wt1 = kg => fuel.units === 'imperial' ? `${(Math.round(kg * 22.046) / 10).toString()} lb` : `${(Math.round(kg * 10) / 10).toString()} kg`;
+const fd = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.slice(0, 4) === String(new Date().getFullYear()) ? undefined : '2-digit' });
+const urlOf = b => { if (!b) return ''; const u = URL.createObjectURL(b); pUrls.push(u); return u; };
+const daysAgo = d => Math.round((new Date(ymd(new Date()) + 'T12:00:00') - new Date(d + 'T12:00:00')) / 864e5);
+async function shrink(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 900 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+  return new Promise(ok => c.toBlob(ok, 'image/jpeg', .8));
+}
+function weights() {
+  const m = new Map((log.w || []).map(([d, kg]) => [d, kg]));
+  for (const e of checkins) if (e.kg) m.set(e.date, e.kg);
+  return [...m.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1);
+}
+function weightChart(W, target) {
+  if (W.length < 2) return `<p class="small muted">Your weight trend appears after two check-ins.</p>`;
+  const w = 320, h = 140, pad = 26, xs = W.map(x => new Date(x[0] + 'T12:00:00').getTime()), ys = W.map(x => x[1]).concat(target ? [target] : []);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.floor(Math.min(...ys) - 1), y1 = Math.ceil(Math.max(...ys) + 1);
+  const X = t => pad + (w - pad - 8) * (x1 > x0 ? (t - x0) / (x1 - x0) : .5), Y = v => 10 + (h - 34) * (1 - (v - y0) / ((y1 - y0) || 1));
+  const pts = W.map((p, i) => `${X(xs[i]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" class="wchart" role="img" aria-label="Weight over time">
+    <line x1="${pad}" x2="${w - 8}" y1="${h - 24}" y2="${h - 24}" stroke="currentColor" opacity=".2"/>
+    <text x="0" y="${Y(y1) + 4}" font-size="10" fill="currentColor" opacity=".6">${wt(y1)}</text><text x="0" y="${Y(y0) + 4}" font-size="10" fill="currentColor" opacity=".6">${wt(y0)}</text>
+    ${target ? `<line x1="${pad}" x2="${w - 8}" y1="${Y(target)}" y2="${Y(target)}" stroke="#16A34A" stroke-dasharray="4 3"/><text x="${w - 8}" y="${Y(target) - 4}" font-size="10" text-anchor="end" fill="#16A34A">target ${wt(target)}</text>` : ''}
+    <polyline points="${pts}" fill="none" stroke="#FF5A1F" stroke-width="2.5" stroke-linejoin="round"/>
+    ${W.map((p, i) => `<circle cx="${X(xs[i])}" cy="${Y(p[1])}" r="3.5" fill="#FF5A1F"/>`).join('')}
+    <text x="${pad}" y="${h - 8}" font-size="10" fill="currentColor" opacity=".6">${esc(fd(W[0][0]))}</text><text x="${w - 8}" y="${h - 8}" font-size="10" text-anchor="end" fill="currentColor" opacity=".6">${esc(fd(W[W.length - 1][0]))}</text></svg>`;
+}
+async function loadCheckins() { try { checkins = await pdb.all(); pOK = true; } catch (e) { checkins = []; pOK = false; } }
+async function renderProgress() {
+  const el = $('#progress'); if (!el) return;
+  await loadCheckins();
+  pUrls.forEach(u => URL.revokeObjectURL(u)); pUrls = [];
+  const last = checkins[checkins.length - 1], ago = last ? daysAgo(last.date) : null, due = !last || ago >= 7;
+  const B = BODIES.find(x => x.id === fuel.goalId), target = B ? goalFor(B).tw : null, W = weights();
+  const withPhoto = checkins.filter(e => e.front || e.side);
+  if (cmp.n !== withPhoto.length) { cmp.n = withPhoto.length; cmp.a = cmp.b = null; }
+  if (!cmp.a || !withPhoto.find(e => e.id === cmp.a)) cmp.a = withPhoto[0] && withPhoto[0].id;
+  if (!cmp.b || !withPhoto.find(e => e.id === cmp.b)) cmp.b = withPhoto[withPhoto.length - 1] && withPhoto[withPhoto.length - 1].id;
+  const A = checkins.find(e => e.id === cmp.a), Z = checkins.find(e => e.id === cmp.b);
+  const pic = (e, v) => e && e[v] ? `<img src="${urlOf(e[v])}" alt="${esc(v)} photo ${esc(e.date)}">` : `<div class="nopic">No ${esc(v)} photo</div>`;
+  const diff = A && Z && A.kg && Z.kg ? Z.kg - A.kg : null;
+  el.innerHTML = `<div class="phead"><h2>Weekly check-in</h2><span class="badge ${due ? 'full' : 'guide'}">${!last ? 'First one' : due ? 'Due now' : `Next in ${7 - ago} day${7 - ago === 1 ? '' : 's'}`}</span></div>
+    <p class="muted small">Once a week: same day, same spot, same light, first thing in the morning. Photos stay on this phone only and are never uploaded.</p>
+    ${!pOK ? '<div class="notice small">This view can\'t store photos. Open MuscleSire in your phone\'s browser (the website version) to keep progress photos; weights still save here.</div>' : ''}
+    ${draft ? `<div class="draft">
+      <div class="form"><label>Date<input type="date" id="pDate" value="${esc(draft.date)}" max="${ymd(new Date())}"></label><label>Weight (${fuel.units === 'imperial' ? 'lb' : 'kg'})<input type="number" inputmode="decimal" id="pKg" value="${draft.kg ? (fuel.units === 'imperial' ? Math.round(draft.kg * 2.2046 * 10) / 10 : draft.kg) : ''}"></label></div>
+      ${pOK ? `<div class="pshots">${['front', 'side'].map(v => `<label class="pshot">${draft[v] ? `<img src="${urlOf(draft[v])}" alt="">` : `<span>+ ${v === 'front' ? 'Front' : 'Side'} photo</span>`}<input type="file" accept="image/*" data-shot="${v}"></label>`).join('')}</div>
+      <details class="tips2"><summary>How to take them</summary><ul><li>Phone at chest height, 2–3 m away, propped or held by someone else.</li><li>Same clothes each week, relaxed, arms by your sides.</li><li>Front: face the camera. Side: turn left, look ahead.</li><li>Same light every time; a window in front of you works best.</li></ul></details>` : ''}
+      <div class="actions"><button class="btn hot" data-p="save">Save check-in</button><button class="btn" data-p="cancel">Cancel</button></div></div>`
+      : `<div class="actions" style="margin-top:8px"><button class="btn hot" data-p="new">+ New check-in</button></div>`}
+    <h3 style="font-size:22px;margin-top:18px">Weight</h3>${weightChart(W, target)}
+    ${W.length >= 2 ? `<p class="small muted">${W[W.length - 1][1] - W[0][1] <= 0 ? 'Down' : 'Up'} ${wt1(Math.abs(W[W.length - 1][1] - W[0][1]))} since ${esc(fd(W[0][0]))}${target ? ` · ${wt1(Math.abs(W[W.length - 1][1] - target))} to target` : ''}.</p>` : ''}
+    ${withPhoto.length >= 2 ? `<h3 style="font-size:22px;margin-top:18px">Before and after</h3>
+      <div class="cmpsel"><select data-cmp="a" aria-label="Before">${withPhoto.map(e => `<option value="${esc(e.id)}" ${e.id === cmp.a ? 'selected' : ''}>${esc(fd(e.date))}</option>`).join('')}</select><span>→</span><select data-cmp="b" aria-label="After">${withPhoto.map(e => `<option value="${esc(e.id)}" ${e.id === cmp.b ? 'selected' : ''}>${esc(fd(e.date))}</option>`).join('')}</select>
+      <div class="seg"><button data-cv="front" aria-pressed="${cmp.view === 'front'}">Front</button><button data-cv="side" aria-pressed="${cmp.view === 'side'}">Side</button></div></div>
+      <div class="cmp"><figure>${pic(A, cmp.view)}<figcaption>${esc(fd(A.date))}${A.kg ? ` · ${wt1(A.kg)}` : ''}</figcaption></figure><figure>${pic(Z, cmp.view)}<figcaption>${esc(fd(Z.date))}${Z.kg ? ` · ${wt1(Z.kg)}` : ''}</figcaption></figure></div>
+      <p class="small muted">${daysAgo(A.date) - daysAgo(Z.date)} days apart${diff != null ? ` · ${diff <= 0 ? '−' : '+'}${wt1(Math.abs(diff))}` : ''}.</p>
+      <div class="actions"><button class="btn" data-p="savecmp">Save side-by-side image</button></div>` : ''}
+    ${checkins.length ? `<h3 style="font-size:22px;margin-top:18px">All check-ins</h3><div class="plist">${[...checkins].reverse().map(e => `<div class="pitem">${e.front || e.side ? `<img src="${urlOf(e.front || e.side)}" alt="">` : '<div class="nopic"></div>'}<span><b>${esc(fd(e.date))}</b><small>${e.kg ? wt1(e.kg) : 'No weight'}</small></span><button class="icon" data-pdel="${esc(e.id)}" aria-label="Delete check-in ${esc(e.date)}">${ICON.x}</button></div>`).join('')}</div>` : ''}`;
+}
+$('#v-fuel').addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.shot && t.files[0] && draft) { try { draft[t.dataset.shot] = await shrink(t.files[0]); } catch (err) { showPNote('That photo could not be read. Try another.'); } renderProgress(); }
+  if (t.dataset.cmp) { cmp[t.dataset.cmp] = t.value; renderProgress(); }
+  if (t.id === 'pDate' && draft) draft.date = t.value;
+  if (t.id === 'pKg' && draft) { const v = parseFloat(t.value); draft.kg = v > 0 ? (fuel.units === 'imperial' ? Math.round(v / 2.2046 * 10) / 10 : v) : null; }
+});
+function showPNote(msg) { const n = document.createElement('div'); n.className = 'notice small'; n.textContent = msg; $('#progress').prepend(n); setTimeout(() => n.remove(), 3500); }
+$('#v-fuel').addEventListener('click', async e => {
+  const b = e.target.closest('[data-p],[data-cv],[data-pdel]'); if (!b) return;
+  if (b.dataset.cv) { cmp.view = b.dataset.cv; return renderProgress(); }
+  if (b.dataset.pdel) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.style.borderColor = 'var(--bad)'; b.title = 'Tap again to delete'; return; } const id = b.dataset.pdel, e2 = checkins.find(x => x.id === id); try { await pdb.del(id); } catch (err) {} if (e2) { log.w = (log.w || []).filter(([d]) => d !== e2.date); store.save('log'); } return renderProgress(); }
+  const p = b.dataset.p;
+  if (p === 'new') { draft = { date: ymd(new Date()), kg: fuel.kg }; return renderProgress(); }
+  if (p === 'cancel') { draft = null; return renderProgress(); }
+  if (p === 'save' && draft) {
+    const kgIn = parseFloat(($('#pKg') || {}).value); if (kgIn > 0) draft.kg = fuel.units === 'imperial' ? Math.round(kgIn / 2.2046 * 10) / 10 : kgIn;
+    draft.date = ($('#pDate') || {}).value || draft.date;
+    const entry = { id: 'c' + Date.now(), date: draft.date, kg: draft.kg || null, front: draft.front || null, side: draft.side || null };
+    if (pOK && (entry.front || entry.side)) { try { await pdb.put(entry); } catch (err) { pOK = false; } }
+    if (entry.kg) { log.w = (log.w || []).filter(([d]) => d !== entry.date).concat([[entry.date, entry.kg]]).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-200); store.save('log'); if (entry.date === ymd(new Date()) || !(log.w.some(([d]) => d > entry.date))) { fuel.kg = entry.kg; store.save('fuel'); } }
+    if (!pOK && !(entry.front || entry.side) && !entry.kg) return showPNote('Add a weight or a photo first.');
+    if (!(entry.front || entry.side) && entry.kg && pOK) { try { await pdb.put(entry); } catch (err) {} }
+    draft = null; renderFuel(); return;
+  }
+  if (p === 'savecmp') {
+    const A = checkins.find(x => x.id === cmp.a), Z = checkins.find(x => x.id === cmp.b); if (!A || !Z) return;
+    const load = async bl => bl ? createImageBitmap(bl) : null, ia = await load(A[cmp.view]), iz = await load(Z[cmp.view]);
+    const H = 900, wOf = im => im ? Math.round(im.width * H / im.height) : 600, c = document.createElement('canvas'); c.width = wOf(ia) + wOf(iz) + 30; c.height = H + 90;
+    const x = c.getContext('2d'); x.fillStyle = '#0C0E11'; x.fillRect(0, 0, c.width, c.height);
+    if (ia) x.drawImage(ia, 10, 10, wOf(ia), H); if (iz) x.drawImage(iz, wOf(ia) + 20, 10, wOf(iz), H);
+    x.fillStyle = '#fff'; x.font = '700 30px Inter,sans-serif'; x.fillText(`${fd(A.date)}${A.kg ? '  ' + wt1(A.kg) : ''}`, 20, H + 56); x.fillText(`${fd(Z.date)}${Z.kg ? '  ' + wt1(Z.kg) : ''}`, wOf(ia) + 30, H + 56);
+    x.fillStyle = '#FF5A1F'; x.fillText('MuscleSire', c.width - 190, H + 56);
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .88)), name = `musclesire-progress-${Z.date}.jpg`;
+    try {
+      if (STANDALONE) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+      else { const d = await claude.use('downloads'); if (!d) return showPNote('Saving files is not available in this view.'); await d.save({ filename: name, data: blob }); }
+      b.textContent = 'Saved ✓';
+    } catch (err) { if (!(err && err.code === 'declined')) showPNote('Could not save the image.'); }
+  }
 });
 
 // ---------- start

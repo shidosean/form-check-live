@@ -105,6 +105,17 @@ input[type=search],input[type=number],select{min-height:44px;border:1px solid va
 .donebar{display:flex;align-items:center;gap:10px;padding:4px 16px 0}.donebtn{flex:1;min-height:52px;font-size:16px}.donebtn span{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.25)}
 .donebar.on .donebtn{background:var(--okbg);border-color:var(--ok);color:var(--ok)}.donebar.on .donebtn span{background:var(--ok);color:#fff}.donebar small{color:var(--mute);white-space:nowrap}
 .day.done span{color:var(--ok)}.prog{display:flex;align-items:baseline;gap:8px}.prog b{font-family:"Barlow Condensed";font-size:44px;line-height:1}.prog b small{font-size:24px;color:var(--mute)}.prog span{color:var(--mute);font-size:14px}
+.phead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.draft{margin-top:10px;padding:14px;border-radius:14px;background:var(--bg)}
+.pshots{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.pshot{position:relative;aspect-ratio:3/4;border:2px dashed var(--line);border-radius:14px;display:grid;place-items:center;overflow:hidden;font-weight:600;color:var(--mute);cursor:pointer;background:var(--card)}
+.pshot img{width:100%;height:100%;object-fit:cover}.pshot input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.tips2{margin-top:10px;font-size:14px}.tips2 summary{min-height:40px;display:flex;align-items:center;cursor:pointer;color:var(--mute)}.tips2 ul{margin:0;padding-left:18px}
+.wchart{width:100%;max-width:520px;height:auto;display:block;margin:6px 0}
+.cmpsel{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.cmpsel select{width:auto;flex:1;padding:0 8px}.cmpsel .seg{flex-basis:100%}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cmp figure{margin:0}.cmp img,.cmp .nopic{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--bg);display:grid;place-items:center;color:var(--mute);font-size:13px}.cmp figcaption{font-size:13px;font-weight:600;margin-top:4px}
+.plist{display:grid;gap:6px}.pitem{display:grid;grid-template-columns:48px 1fr auto;gap:10px;align-items:center;padding:6px;border-radius:12px;background:var(--bg)}.pitem img,.pitem .nopic{width:48px;height:64px;object-fit:cover;border-radius:8px;background:var(--line)}.pitem span{display:grid}.pitem small{color:var(--mute)}
+.checkin{display:grid;width:100%;text-align:left;gap:2px;padding:12px 14px;margin-bottom:14px;border-radius:14px;border:1px solid var(--hot);background:var(--hot2);color:var(--ink)}.checkin span{font-size:13px;color:var(--mute)}
 .dayfoot{display:flex;gap:8px;flex-wrap:wrap;padding:6px 16px 16px}
 .vol{padding:16px}.vol h2{font-size:26px;margin-bottom:4px}
 .vrow{display:grid;grid-template-columns:96px minmax(0,1fr) 44px;gap:10px;align-items:center;margin:8px 0;font-size:14px}
@@ -190,6 +201,7 @@ details.src{margin-top:14px;font-size:13px;color:var(--mute)}details.src summary
   <div class="card panel"><h2>1. About you</h2><div class="form" id="fuelForm"></div></div>
   <div class="card panel" id="goalPick" style="margin-top:16px"></div>
   <div class="card panel" id="fuelOut" style="margin-top:16px"></div>
+  <div class="card panel" id="progress" style="margin-top:16px"></div>
 </section>
 </main>
 
@@ -243,6 +255,6 @@ details.src{margin-top:14px;font-size:13px;color:var(--mute)}details.src summary
 </style>
 
 <script src="js/figure.js?v=5"></script>
-<script src="js/app.js?v=6"></script>
+<script src="js/app.js?v=7"></script>
 </body>
 </html>
