@@ -8,7 +8,7 @@ const MNAME = { quads: 'Quads', hams: 'Hamstrings', glutes: 'Glutes', calves: 'C
 const LIVE = !window.claude ? 'live/' : 'https://shidosean.github.io/form-check-live/live/', LIVE_EX = ['squat', 'bw-squat', 'goblet-squat', 'lunge', 'pushup', 'plank', 'rdl', 'deadlift', 'ohp', 'curl'];
 const liveLink = (id, cls = 'btn') => BY[id] ? `<a class="${cls}" href="${LIVE}?ex=${encodeURIComponent(id)}"${STANDALONE ? '' : ' target="_blank" rel="noopener"'}>● Go live</a>` : '';
 const liveWorkoutHref = (day, from = 0, set = 1) => { const its = week[day].items.filter(it => BY[it.id]), i = Math.max(0, Math.min(its.length - 1, from));
-  return `${LIVE}?w=${encodeURIComponent(its.map(it => `${it.id}:${it.sets}:${it.reps}:${it.secs}`).join(','))}&day=${day}&date=${dateOf(day)}${from ? `&i=${i}` : ''}${set > 1 ? `&s=${set}` : ''}`; };
+  return `${LIVE}?w=${encodeURIComponent(its.map(it => `${it.id}:${it.sets}:${it.reps}:${it.secs}`).join(','))}&day=${day}&date=${dateOf(day)}${fuel.kg > 0 ? `&kg=${fuel.kg}` : ''}${from ? `&i=${i}` : ''}${set > 1 ? `&s=${set}` : ''}`; };
 const liveWorkoutLink = (day, cls = 'btn', from = 0, set = 1, label = '● Live workout') => `<a class="${cls}" href="${liveWorkoutHref(day, from, set)}"${STANDALONE ? '' : ' target="_blank" rel="noopener"'}>${label}</a>`;
 const MINFO = { quads: 'Front of the thigh. Straightens the knee to drive you up.', hams: 'Back of the thigh. Bends the knee and pulls the hips through.', glutes: 'Your bum. The strongest hip muscle: drives the hips forward and up.', calves: 'Lower leg. Points the foot and pushes you onto your toes.', adductors: 'Inner thigh. Helps power you out of the bottom and keeps the knees steady.', hipflexors: 'Front of the hip. Lifts the knees and legs.', chest: 'Pecs. Push the arms forward and bring them together.', abs: 'Six-pack. Brace the trunk and curl the ribs toward the hips.', obliques: 'Sides of the waist. Brace and stop the trunk twisting.', serratus: 'Along the ribs under the armpit. Moves and steadies the shoulder blades.', lats: 'The wide back muscles. Pull the arms down and back.', upperback: 'Between the shoulder blades. Squeezes them together and holds posture.', lowerback: 'Spinal erectors. Keep the spine straight under load.', traps: 'Top of the shoulders. Shrug and steady the shoulder blades.', delts: 'Shoulder caps. Lift and press the arms.', biceps: 'Front of the upper arm. Bends the elbow.', triceps: 'Back of the upper arm. Straightens the elbow.', forearms: 'Grip and wrist strength.' };
 const GROUPS = [['Chest', ['chest']], ['Back', ['lats', 'upperback']], ['Shoulders', ['delts']], ['Biceps', ['biceps']], ['Triceps', ['triceps']], ['Quads', ['quads']], ['Hamstrings', ['hams']], ['Glutes', ['glutes']], ['Calves', ['calves']], ['Core', ['abs', 'obliques']]];
@@ -20,7 +20,15 @@ const ICON = {
 };
 let LIB = [], BY = {}, SRC = {}, CAMS = {};
 let week = Object.fromEntries(DAYS.map(d => [d, { rest: false, items: [] }]));
-let log = { done: [] };   // dates (YYYY-MM-DD) of completed sessions
+let log = { done: [] };
+// Calories: MET × body weight (kg) × hours, using 2024 Adult Compendium values for a whole session (sets + rests).
+const MET_HEAVY = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'hip-thrust']);           // 02052 squats/deadlift: 5.0
+const MET_CORE = new Set(['plank', 'crunch', 'leg-raise', 'dead-bug', 'back-ext', 'glute-bridge']); // 02024 calisthenics light: 2.8
+const MET_CARDIO = new Set(['mountain-climber', 'jumping-jack', 'kb-swing']);                      // 02020 / 02040 vigorous: 7.5
+const MET_BWHARD = new Set(['pullup', 'chinup', 'dips']);
+const metOf = id => MET_HEAVY.has(id) ? 5 : MET_CARDIO.has(id) ? 7.5 : MET_CORE.has(id) ? 2.8 : MET_BWHARD.has(id) ? 3.5 : (BY[id] && BY[id].eq === 'Bodyweight') ? 3 : 3.5; // 02056 bodyweight 3.0, 02054 weights 3.5
+const kcalOf = (id, ms) => metOf(id) * (fuel.kg > 0 ? fuel.kg : 75) * ms / 3600000;
+const weekKcal = () => { const a = dateOf('mon'), b = dateOf('sun'); return Math.round(Object.entries(log.kc || {}).reduce((t, [d, k]) => d >= a && d <= b ? t + k : t, 0)); };   // dates (YYYY-MM-DD) of completed sessions
 const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 const dateOf = d => { const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7) + DAYS.indexOf(d)); return ymd(t); };
 const isDone = d => log.done.includes(dateOf(d));
@@ -47,7 +55,7 @@ const store = {
         new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000))]);
       got.forEach((snap, i) => {
         const k = [...DAYS, 'fuel', 'log'][i];
-        if (snap.exists) { const v = JSON.parse(JSON.stringify(snap.data())); if (k === 'log') { if (Array.isArray(v.done)) log = { done: v.done.filter(x => typeof x === 'string') }; this.local('log', log); return; } if (k === 'fuel') fuel = Object.assign(fuel, v); else week[k] = { rest: !!v.rest, items: v.items || [], ...(Array.isArray(v.alt) ? { alt: v.alt, mode: v.mode === 'home' ? 'home' : 'gym' } : {}) }; this.local(k, k === 'fuel' ? fuel : week[k]); }
+        if (snap.exists) { const v = JSON.parse(JSON.stringify(snap.data())); if (k === 'log') { if (Array.isArray(v.done)) log = { done: v.done.filter(x => typeof x === 'string') }; if (Array.isArray(v.w)) log.w = v.w; if (v.kc && typeof v.kc === 'object') log.kc = v.kc; const lk = this.local('log'); if (lk && lk.kc) log.kc = Object.assign({}, lk.kc, log.kc); this.local('log', log); return; } if (k === 'fuel') fuel = Object.assign(fuel, v); else week[k] = { rest: !!v.rest, items: v.items || [], ...(Array.isArray(v.alt) ? { alt: v.alt, mode: v.mode === 'home' ? 'home' : 'gym' } : {}) }; this.local(k, k === 'fuel' ? fuel : week[k]); }
       });
       this.mode = 'account'; note(); renderAll();
     } catch (e) { this.db = null; note(); }
@@ -123,7 +131,7 @@ function renderVolume() {
   const planned = DAYS.filter(d => !week[d].rest && week[d].items.length), doneN = planned.filter(isDone).length, mon = dateOf('mon');
   const weeksIn = (() => { let n = 0; const t = new Date(mon + 'T12:00:00'); for (;;) { const a = ymd(t), e = new Date(t); e.setDate(e.getDate() + 6); const b = ymd(e); if (log.done.some(x => x >= a && x <= b)) { n++; t.setDate(t.getDate() - 7); } else break; } return n; })();
   const lastW = (log.w || []).map(x => x[0]).sort().pop(), dueIn = lastW ? daysAgo(lastW) : null;
-  $('#volCard').innerHTML = `${dueIn == null || dueIn >= 7 ? `<button class="checkin" data-act="checkin"><b>Weekly check-in ${dueIn == null ? '' : 'due'}</b><span>${dueIn == null ? 'Log your weight and progress photos to track change.' : `Last one ${dueIn} days ago.`} Open →</span></button>` : ''}<h2>This week</h2><div class="prog"><b>${doneN}<small>/${planned.length}</small></b><span>sessions done${doneN && doneN === planned.length ? ' · full week ✓' : ''}</span></div>
+  $('#volCard').innerHTML = `${dueIn == null || dueIn >= 7 ? `<button class="checkin" data-act="checkin"><b>Weekly check-in ${dueIn == null ? '' : 'due'}</b><span>${dueIn == null ? 'Log your weight and progress photos to track change.' : `Last one ${dueIn} days ago.`} Open →</span></button>` : ''}<h2>This week</h2><div class="prog"><b>${doneN}<small>/${planned.length}</small></b><span>sessions done${doneN && doneN === planned.length ? ' · full week ✓' : ''}</span></div>${weekKcal() ? `<p class="kcalw">🔥 <b>${weekKcal()}</b> kcal burned in workouts this week</p>` : ''}
     <div class="vbar" style="margin:6px 0 4px"><i style="width:${planned.length ? doneN / planned.length * 100 : 0}%"></i></div>
     <p class="muted small" style="margin:6px 0 16px">${log.done.length} session${log.done.length === 1 ? '' : 's'} completed in total${weeksIn > 1 ? ` · ${weeksIn} weeks in a row` : ''}.</p>
     <h2>Weekly sets per muscle</h2><p class="muted small">${days} training day${days === 1 ? '' : 's'}. Aim for about 10–20 hard sets per muscle a week for growth (half credit for helper muscles). Marks show 10 and 20.</p>
@@ -943,9 +951,12 @@ function renderPlayer() {
   stopFigs(); clearInterval(pTick);
   const el = $('#playerIn'), it = P.items[P.i], ex = BY[it.id], timed = !!ex.note, n = P.items.length;
   const totalSets = P.items.reduce((a, x) => a + x.sets, 0), doneSets = P.items.slice(0, P.i).reduce((a, x) => a + x.sets, 0) + P.set - 1;
+  { const now = Date.now(); if (P.lastI == null) { P.lastI = P.i; P.mark = P.t0; P.kc = 0; }
+    if (P.lastI !== P.i || (P.phase === 'done' && !P.kcDone)) { P.kc += kcalOf(P.items[P.lastI].id, now - P.mark); P.lastI = P.i; P.mark = now; } }
   if (P.phase === 'done') {
     const mins = Math.max(1, Math.round((Date.now() - P.t0) / 60000));
-    el.innerHTML = `<div class="pfin"><div class="pbadge">✓</div><h2>Workout complete</h2><p>${n} exercise${n > 1 ? 's' : ''} · ${P.sets} set${P.sets === 1 ? '' : 's'} · ${mins} min</p>
+    if (!P.kcDone) { P.kcDone = true; const dt = dateOf(P.day); if (dt <= ymd(new Date())) { log.kc = log.kc || {}; log.kc[dt] = Math.round((log.kc[dt] || 0) + P.kc); const ks = Object.keys(log.kc).sort(); for (const k of ks.slice(0, -120)) delete log.kc[k]; store.save('log'); } }
+    el.innerHTML = `<div class="pfin"><div class="pbadge">✓</div><h2>Workout complete</h2><p>${n} exercise${n > 1 ? 's' : ''} · ${P.sets} set${P.sets === 1 ? '' : 's'} · ${mins} min</p><p class="pkcal">🔥 ≈ ${Math.round(P.kc)} kcal</p><p class="muted small">Estimate for ${fuel.kg > 0 ? fuel.kg + ' kg' : '75 kg (set your weight in Goal)'} from exercise and time, using 2024 Compendium MET values.</p>
       <p class="muted small">Logged as completed for ${DAYN[DAYS.indexOf(P.day)]}. Great work.</p><button class="btn hot" data-pl="close">Done</button></div>`;
     return;
   }

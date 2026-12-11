@@ -44,6 +44,22 @@ const WK = (() => {
   const i0 = Math.max(0, Math.min(list.length - 1, +WQ.get('i') || 0)), s0 = Math.max(1, Math.min(list[i0].sets, +WQ.get('s') || 1));
   return list.length ? { list, i0, s0, day: WQ.get('day'), date, i: i0, set: s0, results: [], t0: 0, restEnd: 0, tick: 0 } : null;
 })();
+let EXD = null; fetch('../data/exercises.json').then(r => r.json()).then(d => { EXD = {}; for (const x of d.exercises) EXD[x.id] = x; }).catch(() => {});
+const MET_HEAVY = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'hip-thrust']), MET_CORE = new Set(['plank', 'crunch', 'leg-raise', 'dead-bug', 'back-ext', 'glute-bridge']), MET_CARDIO = new Set(['mountain-climber', 'jumping-jack', 'kb-swing']), MET_BWHARD = new Set(['pullup', 'chinup', 'dips']);
+const metOf = id => MET_HEAVY.has(id) ? 5 : MET_CARDIO.has(id) ? 7.5 : MET_CORE.has(id) ? 2.8 : MET_BWHARD.has(id) ? 3.5 : (EXD && EXD[id] && EXD[id].eq === 'Bodyweight') ? 3 : 3.5;
+const KG = (() => { const q = +WQ.get('kg'); if (q > 25 && q < 300) return q; try { const f = JSON.parse(localStorage.getItem('fc:fuel') || '{}'); if (f.kg > 25 && f.kg < 300) return +f.kg; } catch (e) {} return 0; })();
+const SPEEDS = [['0.5×', 3.2], ['1×', 1.6], ['1.5×', 1.07]];
+const spd = () => { try { const v = +localStorage.getItem('fc:speed'); return SPEEDS[v] ? v : 1; } catch (e) { return 1; } };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+function wkTime() { const now = Date.now(), id = WK.list[WK.lastI].id; WK.tt[id] = (WK.tt[id] || 0) + now - WK.mark; WK.mark = now; WK.lastI = WK.i; }
+const wkKcal = () => Object.entries(WK.tt).reduce((t, [id, ms]) => t + metOf(id) * (KG || 75) * ms / 3600000, 0);
+function restDemo(id) {
+  const d = EXD && EXD[id], box = $('#restDemo'); if (!box) return;
+  if (!d || !window.FormFigure) { box.hidden = true; return; }
+  box.hidden = false; const c = box.querySelector('canvas'); try { FormFigure.stop(c); } catch (e) {}
+  FormFigure.animate(c, d, { slow: SPEEDS[spd()][1], labels: true });
+  box.querySelectorAll('[data-sp]').forEach(b => b.classList.toggle('on', +b.dataset.sp === spd()));
+}
 const BIGL = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'bench-press', 'ohp', 'leg-press', 'bent-row', 'pullup', 'chinup', 'hip-thrust', 'incline-press', 'db-bench', 'db-press', 'goblet-squat', 'split-squat', 'dips', 'lat-pulldown', 'cable-row']);
 const wkCur = () => WK.list[WK.i];
 function wkHud() {
@@ -64,25 +80,31 @@ function wkSetDone(manual) {
   let changed = false;
   if (WK.set < c.sets) WK.set++;
   else if (WK.i < WK.list.length - 1) { WK.i++; WK.set = 1; changed = true; }
-  else { speak('Workout complete. Great work.', 2); return wkFinish(); }
+  else { WK.endSay = 1; return wkFinish(); }
   const n = wkCur(), ex = E.EX[n.id], rest = changed ? 90 : (E.EX[c.id].hold ? 45 : BIGL.has(c.id) ? 90 : 60);
-  if (changed) { opt.ex = n.id; }
-  speak(manual ? 'Rest.' : `Set complete. Rest ${rest} seconds.`, 2);
+  if (changed) { opt.ex = n.id; wkTime(); }
+  const sc = WK.results[WK.results.length - 1].sum.list.map(x => x.score), av = sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0;
+  const praise = !sc.length ? pick(['Set done.', 'Good work.']) : av >= 85 ? pick(['Great set. Perfect form.', 'Textbook. Keep that up.', 'Strong set, really clean.', 'That\'s how it\'s done.']) : av >= 65 ? pick(['Good set. Small fixes next time.', 'Solid work. Keep tidying the form.', 'Nice effort. Stay focused on the cues.']) : pick(['Set done. Slow it down next set, form first.', 'Good effort. Lighter and cleaner next set.']);
+  const half = WK.results.length === Math.ceil(WK.list.reduce((a, x) => a + x.sets, 0) / 2) ? ' Halfway through the workout.' : '';
+  speak(manual ? `${praise} Rest.` : `Set complete. ${praise}${half} Rest ${rest} seconds.`, 2);
   WK.restEnd = Date.now() + rest * 1000;
   let ov = $('#restov'); if (!ov) { ov = document.createElement('div'); ov.id = 'restov'; ov.className = 'restov'; $('#live').append(ov); }
   ov.innerHTML = `<div><span>Rest</span><b id="restN">${rest}</b><p>Next: ${esc(ex.name)} · set ${WK.set} of ${n.sets} · ${ex.hold ? n.secs + ' s' : n.reps + ' reps'}</p>
     ${changed ? `<p class="setup">${esc(CAM[ex.cam || 'side'][0])}<br>${esc(CAM[ex.cam || 'side'][1])}</p>` : ''}
+    <div id="restDemo" class="rdemo" hidden><canvas width="600" height="360"></canvas><div class="rsp">${SPEEDS.map((x, k) => `<button data-sp="${k}">${x[0]}</button>`).join('')}</div></div>
     <div class="rb"><button data-r="more">+15 s</button><button data-r="skip" class="hot">Start now</button></div></div>`;
+  restDemo(n.id);
   ov.classList.add('on');
   clearInterval(WK.tick); let said = false;
   WK.tick = setInterval(() => {
     const left = Math.ceil((WK.restEnd - Date.now()) / 1000), b = $('#restN'); if (b) b.textContent = Math.max(0, left);
-    if (left === 10 && !said) { said = true; speak(`Ten seconds. Next, ${ex.name}.`, 2); }
+    if (left === Math.floor(rest / 2) && left > 20 && !WK.said.mid) { WK.said.mid = 1; speak(pick(['Breathe deep. You\'re doing great.', 'Shake it out. Big set coming.', 'Good work so far. Stay ready.', 'Drink some water if you need it.']), 1); }
+    if (left === 10 && !said) { said = true; WK.said.mid = 0; speak(`Ten seconds. Next, ${ex.name}.`, 2); }
     if (left <= 0) wkResume();
   }, 250);
 }
-async function wkResume() { clearInterval(WK.tick); const ov = $('#restov'); if (ov) ov.classList.remove('on'); if (running) await countdownGo(); }
-document.addEventListener('click', e => { const b = e.target.closest('#restov [data-r]'); if (!b || !WK) return; if (b.dataset.r === 'more') WK.restEnd += 15000; else wkResume(); });
+async function wkResume() { clearInterval(WK.tick); try { FormFigure.stop($('#restDemo canvas')); } catch (e) {} const ov = $('#restov'); if (ov) ov.classList.remove('on'); if (running) await countdownGo(); }
+document.addEventListener('click', e => { const sp = e.target.closest('#restov [data-sp]'); if (sp) { try { localStorage.setItem('fc:speed', sp.dataset.sp); } catch (er) {} restDemo(wkCur().id); return; } const b = e.target.closest('#restov [data-r]'); if (!b || !WK) return; if (b.dataset.r === 'more') WK.restEnd += 15000; else wkResume(); });
 async function wkFinish() {
   clearInterval(WK.tick); armed = false; running = false; cancelAnimationFrame(raf);
   if (rec) { const r = rec; rec = null; const done = new Promise(ok => r.onstop = ok); r.stop(); await done; if (recURL) URL.revokeObjectURL(recURL); recURL = URL.createObjectURL(new Blob(recParts, { type: r.mime.split(';')[0] })); recExt = r.mime.includes('mp4') ? 'mp4' : 'webm'; }
@@ -90,17 +112,21 @@ async function wkFinish() {
   exitLive();
   // mark the day completed in MuscleSire (same website, same phone)
   const today = new Date(), ymdL = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const sets = WK.results.length, finished = sets > 0;
+  wkTime(); try { FormFigure.stop($('#restDemo canvas')); } catch (e) {}
+  const sets = WK.results.length, finished = sets > 0, kcal = Math.round(wkKcal());
+  if (finished) { try { const lg = JSON.parse(localStorage.getItem('fc:log') || '{"done":[]}'), dk = WK.date && WK.date <= ymdL ? WK.date : ymdL; lg.kc = lg.kc && typeof lg.kc === 'object' ? lg.kc : {}; lg.kc[dk] = Math.round((lg.kc[dk] || 0) + kcal); localStorage.setItem('fc:log', JSON.stringify(lg)); } catch (e) {} }
   if (finished && WK.date && WK.date <= ymdL) { try { const lg = JSON.parse(localStorage.getItem('fc:log') || '{"done":[]}'); lg.done = Array.isArray(lg.done) ? lg.done : []; if (!lg.done.includes(WK.date)) lg.done.push(WK.date); localStorage.setItem('fc:log', JSON.stringify(lg)); } catch (e) {} }
   const byEx = []; for (const r of WK.results) { let g = byEx.find(x => x.id === r.id); if (!g) byEx.push(g = { id: r.id, sets: 0, reps: 0, scores: [], faults: {} }); g.sets++; g.reps += r.sum.reps; for (const x of r.sum.list) g.scores.push(x.score); for (const f of r.sum.faults) g.faults[f.title] = (g.faults[f.title] || 0) + f.n; if (r.sum.hold) g.hold = (g.hold || 0) + r.sum.hold.good; }
   const all = byEx.flatMap(g => g.scores), avg = all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : 0, mins = Math.max(1, Math.round((Date.now() - WK.t0) / 60000));
   $('#sumIn').innerHTML = `<div class="top"><div class="logo"><img src="icons/icon.svg" alt="" width="30" height="30">MuscleSire</div><span class="live-dot">Workout done</span></div>
     <div class="score">${ring(avg)}<div><h1>${finished ? 'Workout complete' : 'Workout ended'}</h1><p class="note" style="margin:4px 0 0">${sets} set${sets === 1 ? '' : 's'} · ${mins} min · average form score</p></div></div>
+    <div class="kcal"><b>🔥 ≈ ${kcal} kcal</b><span>Estimate for ${KG ? KG + ' kg' : '75 kg (set your weight in MuscleSire’s Goal tab)'} from each exercise and its time, using 2024 Compendium MET values.${finished ? ' Saved to your week in MuscleSire.' : ''}</span></div>
     ${byEx.map(g => { const ex = E.EX[g.id], a = g.scores.length ? Math.round(g.scores.reduce((x, y) => x + y, 0) / g.scores.length) : null, top = Object.entries(g.faults).sort((x, y) => y[1] - x[1])[0];
       return `<div class="fault" style="border-color:${a == null ? '#98A1AD' : a >= 85 ? ST.green : a >= 65 ? ST.amber : ST.red}"><h3>${esc(ex.name)} <span style="color:var(--mute);font-weight:500">· ${g.sets} set${g.sets === 1 ? '' : 's'}${ex.hold ? ` · ${Math.round(g.hold || 0)} s good form` : ` · ${g.reps} reps`}${a != null ? ` · ${a}/100` : ''}</span></h3><p>${top ? `Most common: ${esc(top[0])} (${top[1]}×)` : 'Clean, no faults flagged.'}</p></div>`; }).join('')}
     ${finished && WK.date ? '<p class="note">Marked as completed in your MuscleSire plan.</p>' : ''}
     <div class="btns"><a class="btn hot" href="../">Back to MuscleSire</a>${recURL ? `<a class="btn" href="${recURL}" download="musclesire-workout.${recExt}">Download marked-up video</a>` : ''}</div>`;
   $('#sum').classList.add('on'); $('#home').hidden = true;
+  if (WK.endSay) { WK.endSay = 0; const say = `Workout complete. About ${kcal} calories burned. ${pick(['Proud of that effort.', 'Great work today.', 'Every session counts. Well done.'])}`; setTimeout(() => { const v = opt.voice; speak(say, 2); }, 250); }
 }
 
 function renderHome() {
@@ -255,11 +281,19 @@ function handle(o) {
     showCue(worst ? worst.cue : `Rep ${r.n} ✓`, worst ? r.st : 'green', 1400);
     if (navigator.vibrate) try { navigator.vibrate(r.st === 'green' ? 30 : [40, 60, 40]); } catch (e) {}
   }
+  if (WK && armed && o.repDone && !session.ex.hold) {
+    const c = wkCur(), left = c.reps - session.reps.length, ok = o.repDone.score == null || o.repDone.score >= 65;
+    const add = left === 1 ? pick(['Last one, make it count!', 'One more!']) : left === 2 ? 'Two more.' : left === 3 && c.reps >= 6 ? pick(['Three more, keep going.', 'Three left. Stay strong.']) : (session.reps.length === Math.ceil(c.reps / 2) && c.reps >= 8 && ok) ? pick(['Halfway. Looking good.', 'Halfway there.']) : '';
+    if (add && left > 0) { o.say = o.say ? `${o.say}. ${add}` : add; o.prio = Math.max(o.prio || 1, 2); }
+  }
   if (o.say) speak(o.say, o.prio);
   if (WK && armed) {
     const c = wkCur();
     if (!session.ex.hold) { $('#repLabel').textContent = `of ${c.reps} reps · set ${WK.set}/${c.sets}`; if (session.reps.length >= c.reps) wkSetDone(false); }
-    else { $('#repLabel').textContent = `of ${c.secs} s · set ${WK.set}/${c.sets}`; if (o.hold && o.hold.good >= c.secs) wkSetDone(false); }
+    else { $('#repLabel').textContent = `of ${c.secs} s · set ${WK.set}/${c.sets}`; const g = o.hold ? o.hold.good : 0, k = `${WK.i}.${WK.set}`;
+      if (g >= c.secs / 2 && c.secs >= 20 && WK.said.h !== k + 'h') { WK.said.h = k + 'h'; speak(pick(['Halfway. Hold strong.', 'Halfway there. Keep breathing.']), 1); }
+      if (g >= c.secs - 5 && c.secs >= 15 && WK.said.f !== k) { WK.said.f = k; speak('Five more seconds. Push!', 2); }
+      if (g >= c.secs) wkSetDone(false); }
   }
 }
 
@@ -299,7 +333,7 @@ async function endSet() {
 }
 function exitLive() { running = false; cancelAnimationFrame(raf); stopCamera(); $('#live').classList.remove('on'); $('#home').hidden = false; try { wake && wake.release(); } catch (e) {} wake = null; if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 $('#stop').addEventListener('click', () => WK ? wkFinish() : endSet());
-$('#start').addEventListener('click', async () => { if (WK) { WK.i = WK.i0; WK.set = WK.s0; WK.results = []; WK.t0 = Date.now(); opt.ex = WK.list[WK.i0].id; await startSet(); wkHud(); addSetBtn(); } else startSet(); });
+$('#start').addEventListener('click', async () => { if (WK) { WK.i = WK.i0; WK.set = WK.s0; WK.results = []; WK.t0 = WK.mark = Date.now(); WK.lastI = WK.i0; WK.tt = {}; WK.said = {}; opt.ex = WK.list[WK.i0].id; await startSet(); wkHud(); addSetBtn(); } else startSet(); });
 function addSetBtn() { if (!WK || $('#setDone')) return; const b = document.createElement('button'); b.id = 'setDone'; b.className = 'stop'; b.innerHTML = '✓ Set done'; b.style.background = 'var(--hot)'; b.style.color = '#fff'; b.addEventListener('click', () => wkSetDone(true)); $('.bottom').prepend(b); $('#stop').lastChild.textContent = 'End workout'; }
 $('#tbVoice').addEventListener('click', e => { opt.voice = !opt.voice; store.set('voice', opt.voice); e.currentTarget.setAttribute('aria-pressed', opt.voice); if (!opt.voice) speechSynthesis.cancel(); });
 $('#tbFlip').addEventListener('click', async () => { opt.facing = opt.facing === 'user' ? 'environment' : 'user'; store.set('facing', opt.facing); try { await startCamera(); } catch (e) { showCue('Could not switch camera', 'red'); } });
