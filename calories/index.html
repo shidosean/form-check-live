@@ -2,21 +2,28 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Plate calorie checker</title>
+<title>CalariSire</title>
 <meta name="description" content="Check the calories in a mixed meal, or scan a barcode to see calories and how processed a product is. Free, no sign-in.">
-<meta property="og:title" content="Plate calorie checker">
+<meta property="og:title" content="CalariSire">
+<meta property="og:image" content="https://shidosean.github.io/form-check-live/calories/icons/share.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="apple-mobile-web-app-title" content="CalariSire">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <meta property="og:description" content="Calories for your meal, or scan a barcode for calories and processing level.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ffc83d">
-<link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap">
+<link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,700&family=Outfit:wght@400;600;800&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffc83d,#2b1f06);--ink:light-dark(#1f1808,#fff3d6);--field:light-dark(#fff,#46350f);--line:light-dark(#8a6400,#b08f45);--go:#c62a18}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
 main{max-width:1000px;margin:auto;padding:24px 16px 32px}
-h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0 0 18px;font-weight:800}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0 0 18px;font:italic 700 clamp(40px,8vw,52px)/1 'Barlow Condensed',Outfit,system-ui,sans-serif;display:flex;align-items:center;gap:12px}h1 img{border-radius:14px;box-shadow:0 3px 0 #0003}
 h2{font-size:26px;line-height:1.15;margin:0;font-weight:800;overflow-wrap:anywhere}
 p{margin:0}a{color:inherit}
 :focus-visible{outline:3px solid var(--go);outline-offset:2px}
@@ -62,7 +69,7 @@ footer{max-width:1000px;margin:auto;padding:0 16px 40px;font-size:14px}
 </head>
 <body>
 <main>
-<h1>What's on your plate?</h1>
+<h1><img src="icon.svg?v=3" alt="" width="60" height="60">CalariSire</h1>
 <div class="top">
   <div><label for="country">Country</label><select id="country"></select></div>
   <div class="tabs" role="tablist"><button id="tabMeal" role="tab" aria-controls="meal" aria-selected="true">Meal</button><button id="tabCode" role="tab" aria-controls="code" aria-selected="false">Barcode</button></div>
@@ -96,6 +103,6 @@ footer{max-width:1000px;margin:auto;padding:0 16px 40px;font-size:14px}
 </main>
 <footer><p>Meal numbers are estimates from a built-in list, so they can be well off for your cook or portion. Product data comes from <a href="https://world.openfoodfacts.org">Open Food Facts</a> (ODbL), written by volunteers: check the pack, above all for allergies. Your photo stays on your phone; only the barcode number is sent.</p></footer>
 <script src="foods.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

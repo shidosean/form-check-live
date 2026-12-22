@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#ffc83d"/><circle cx="32" cy="32" r="24" fill="#fff"/><circle cx="32" cy="32" r="15" fill="none" stroke="#7a3b1d" stroke-width="8"/><path d="M32 17a15 15 0 1 1-13 22.5" fill="none" stroke="#c62a18" stroke-width="8"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><title>CalariSire</title><defs>
+<linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffdc5e"/><stop offset=".5" stop-color="#ffc22e"/><stop offset="1" stop-color="#f59a14"/></linearGradient>
+<linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e23a22"/><stop offset="1" stop-color="#a3170f"/></linearGradient>
+<linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6a2b"/><stop offset="1" stop-color="#d3210f"/></linearGradient>
+<linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd84a"/><stop offset="1" stop-color="#ffb01f"/></linearGradient></defs>
+<rect width="512" height="512" rx="112" fill="url(#b)"/>
+<ellipse cx="256" cy="326" rx="142" ry="140" fill="#5c1a00" opacity=".22"/>
+<circle cx="256" cy="312" r="141" fill="#fff"/>
+<circle cx="256" cy="312" r="112" fill="#fff1d2"/>
+<path d="M263 197C272 238 334 266 334 332C334 380 300 411 256 411C212 411 178 380 178 335C178 305 194 285 209 268C213 288 221 298 233 303C227 264 238 224 263 197Z" fill="url(#f)"/>
+<path d="M258 304C263 326 291 338 291 366C291 388 276 400 256 400C236 400 221 388 221 367C221 341 247 331 258 304Z" fill="url(#h)"/>
+<path d="M160 72l50 46 46-72 46 72 50-46-20 108H180z" fill="url(#c)" stroke="url(#c)" stroke-width="20" stroke-linejoin="round"/>
+<g fill="none" stroke="#a3170f" stroke-linecap="round" stroke-linejoin="round"><path d="M46 206v48q0 24 22 24t22-24v-48M68 206v206" stroke-width="13"/><path d="M68 290v122" stroke-width="21"/></g>
+<path d="M434 206C464 222 474 262 470 312H444V412" fill="#a3170f" stroke="#a3170f" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/><path d="M444 312V412" stroke="#a3170f" stroke-width="21" stroke-linecap="round"/>
+</svg>
