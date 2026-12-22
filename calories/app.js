@@ -9,10 +9,27 @@ let items = [], stale = false, tab = 'meal';
   const codes = 'AF AL DZ AD AO AG AR AM AU AT AZ BS BH BD BB BY BE BZ BJ BT BO BA BW BR BN BG BF BI KH CM CA CV CF TD CL CN CO KM CG CD CR CI HR CU CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FJ FI FR GA GM GE DE GH GR GD GT GN GW GY HT HN HK HU IS IN ID IR IQ IE IL IT JM JP JO KZ KE KI KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MR MU MX FM MD MC MN ME MA MZ MM NA NR NP NL NZ NI NE NG KP MK NO OM PK PW PS PA PG PY PE PH PL PT PR QA RO RU RW KN LC VC WS SM ST SA SN RS SC SL SG SK SI SB SO ZA KR SS ES LK SD SR SE CH SY TW TJ TZ TH TL TG TO TT TN TR TM TV UG UA AE GB US UY UZ VU VE VN YE ZM ZW'.split(' ');
   $('country').append(...codes.map(c => [n.of(c), c]).sort((a, b) => a[0].localeCompare(b[0])).map(([t, c]) => new Option(t, c))); }
 const cname = () => $('country').selectedOptions[0].text;
-$('foods').append(...FOODS.map(f => new Option(f.name)));
+/* suggestions follow the country */
+let all = false;
+function local() {
+  const c = $('country').value, list = popular(c), show = all ? list : list.slice(0, 6);
+  $('poplab').textContent = `Popular in ${cname()}`;
+  $('chips').replaceChildren(...show.map(f => { const b = el('button', f.name); b.type = 'button'; b.addEventListener('click', () => put(f.name)); return b; }));
+  if (list.length > 6) { const b = el('button', all ? 'Show fewer' : `${list.length - 6} more`, 'more'); b.type = 'button'; b.addEventListener('click', () => { all = !all; local(); }); $('chips').append(b); }
+  $('foods').replaceChildren(...Array.from(new Set([...list, ...FOODS].map(f => f.name)), n => new Option(n)));
+  $('watch').textContent = WATCH[region(c)] || '';
+}
+let example = false;
+/* fills the next empty box and counts it */
+function put(name) {
+  if (example) { N.forEach(i => { $('food' + i).value = ''; }); example = false; }
+  const i = N.find(i => !$('food' + i).value.trim());
+  if (i == null) return $('msg').textContent = 'All four boxes are full. Clear one first.';
+  $('food' + i).value = name; $('size' + i).value = 'Normal'; check();
+}
 
 /* meal */
-const read = () => ({ country: $('country').value, foods: N.map(i => $('food' + i).value), sizes: N.map(i => $('size' + i).value) });
+const read = () => ({ country: $('country').value, place: $('place').value, foods: N.map(i => $('food' + i).value), sizes: N.map(i => $('size' + i).value) });
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(read())); } catch {} };
 const round = n => n < 20 ? Math.round(n) : Math.round(n / 10) * 10;
 const span = (a, b) => round(a) === round(b) ? `${round(a)}` : `${round(a)}–${round(b)}`;
@@ -30,18 +47,22 @@ function draw() {
   $('plate').innerHTML = `<circle cx="174" cy="178" r="160" opacity=".18"/><circle cx="170" cy="168" r="160" fill="#fff"/><circle cx="170" cy="170" r="140" fill="#f3ead6"/><circle cx="170" cy="170" r="94" fill="#fff"/>${arcs}` +
     (items.length ? `<text x="170" y="172" font-size="54" font-weight="800">${round(sum)}</text><text x="170" y="198" font-size="17">calories, about</text><text x="170" y="222" font-size="15">${span(add(x => x.low), add(x => x.high))}</text>` : `<text x="170" y="176" font-size="20" font-weight="600">Empty plate</text>`);
   $('rows').replaceChildren(...items.map(x => { const li = el('li'), dot = el('i'); dot.style.background = C[x.i];
-    li.append(dot, el('b', x.name), el('strong', span(x.low, x.high)), el('span', x.portion + (x.protein == null ? '' : `. ${Math.round(x.protein)} g protein`)), cross(x)); return li; }));
+    li.append(dot, el('b', x.name), el('strong', span(x.low, x.high)), el('span', x.portion + (x.protein == null ? '' : `. ${Math.round(x.protein)} g protein`)));
+    if (x.extra.length) li.append(el('span', 'Includes ' + x.extra.map(([t, lo, hi]) => `${t} (${lo < 0 ? '−' + round(-lo) : '+' + span(lo, hi)})`).join('; '), 'ex'));
+    li.append(cross(x)); return li; }));
   $('note').textContent = items.length ? `Total protein about ${Math.round(add(x => x.protein || 0))} g${items.some(x => x.protein == null) ? ', not counting foods where you typed the calories' : ''}.` : '';
   $('out').className = stale ? 'old' : '';
 }
+/* recount after a change of country or place, still treating the example as an example */
+function recheck() { const was = example, note = $('msg').textContent; check(); example = was; if (was) $('msg').textContent = note; }
 function check() {
-  const s = read(), miss = []; items = []; stale = false;
-  N.forEach(i => { const t = s.foods[i].trim(); if (!t) return; const e = estimate(t, s.sizes[i], s.country); e ? items.push({ i, ...e }) : miss.push(t); });
-  $('msg').textContent = miss.length ? `Not in the list: ${miss.join(', ')}. Try a simpler name, or add the calories yourself, like "${miss[0].slice(0, 30)} 300 kcal".` : !items.length ? 'Type at least one food first.' : '';
+  const s = read(), miss = [], left = []; example = false; items = []; stale = false;
+  N.forEach(i => { const t = s.foods[i].trim(); if (!t) return; const e = estimate(t, s.sizes[i], s.country, s.place); if (!e) return miss.push(t); items.push({ i, ...e }); left.push(...e.skipped); });
+  $('msg').textContent = miss.length ? `Not in the list: ${miss.join(', ')}. Try a simpler name, or add the calories yourself, like "${miss[0].slice(0, 30)} 300 kcal".` : left.length ? `Not counted: ${left.join(', ')}. Put it in its own box with its calories if it matters.` : !items.length ? 'Type at least one food first.' : '';
   draw(); save();
 }
 $('form').addEventListener('submit', e => { e.preventDefault(); document.activeElement?.blur(); check(); if (items.length && !$('msg').textContent && innerWidth < 680) $('plate').scrollIntoView(); });
-$('form').addEventListener('input', () => { stale = items.length > 0; draw(); save(); });
+$('form').addEventListener('input', () => { example = false; stale = items.length > 0; draw(); save(); });
 $('clear').addEventListener('click', () => { N.forEach(i => { $('food' + i).value = ''; $('size' + i).value = 'Normal'; }); items = []; stale = false; $('msg').textContent = ''; draw(); save(); });
 
 /* tabs */
@@ -139,14 +160,16 @@ function product() {
   const more = el('p'); more.append(link('See or fix this product on Open Food Facts', code)); c.append(more);
   $('prod').replaceChildren(c);
 }
-$('country').addEventListener('change', () => { save(); if (items.length && !stale) check(); if (last && $('prod').firstChild) product(); });
+$('place').addEventListener('change', () => { if (items.length) recheck(); });
+$('country').addEventListener('change', () => { all = false; local(); save(); if (items.length && !stale) recheck(); if (last && $('prod').firstChild) product(); });
 
 /* start */
 let d; try { d = JSON.parse(localStorage.getItem(KEY)); } catch {}
 const fresh = !d?.foods; if (fresh) d = { country: 'TH', foods: ['Shrimp in tamarind sauce', 'Steamed rice', '', ''], sizes: [] };
 $('country').value = d.country; if (!$('country').value) $('country').value = 'TH';
+$('place').value = d.place || 'street'; if (!$('place').value) $('place').value = 'street'; local();
 N.forEach(i => { $('food' + i).value = d.foods[i] || ''; $('size' + i).value = d.sizes?.[i] || 'Normal'; });
 if (d.foods.some(Boolean)) check(); else draw();
-if (fresh) { $('msg').textContent = 'This is an example. Change it to your own meal.'; }
+if (fresh) { example = true; $('msg').textContent = 'This is an example. Change it to your own meal.'; }
 if (location.hash === '#barcode') show('code');
 }

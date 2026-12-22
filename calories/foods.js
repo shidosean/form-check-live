@@ -49,7 +49,7 @@ Steamed rice|rice,jasmine rice,white rice,boiled rice,ข้าวสวย,ข�
 Brown rice|riceberry,ข้าวกล้อง|About 1 to 1.5 cups cooked|210|230|270|6|A
 Sticky rice|khao niao,ข้าวเหนียว|1 small bag or basket|150|240|280|5|A
 Mango sticky rice|khao niao mamuang,ข้าวเหนียวมะม่วง|Half mango, rice, coconut cream|280|480|620|7|A
-Pad thai|phad thai,pad tai,ผัดไทย|1 plate with shrimp and egg|350|600|800|25|A
+Pad thai|phad thai,pad tai,ผัดไทย|1 plate with shrimp, egg, oil and palm sugar|350|600|840|25|A
 Pad kra pao|pad krapow,kra pow,holy basil stir fry,basil chicken,basil pork,กะเพรา,ผัดกะเพรา|Meat, basil and oil, no rice|180|280|380|26|A
 Pad kra pao with rice and egg|basil chicken rice egg,กะเพราไข่ดาว,ข้าวกะเพรา|Full plate with rice and a fried egg|430|650|850|35|A
 Pad see ew|phat si io,soy sauce noodles,ผัดซีอิ๊ว|1 plate wide noodles, meat, egg|350|600|780|25|A
@@ -81,7 +81,7 @@ Stir fried vegetables|pad pak ruam,mixed vegetables stir fry,ผัดผัก|
 Thai omelette|kai jeow,ไข่เจียว|2 eggs fried in oil|130|280|380|14|A
 Rice noodle soup|kuay teow,noodle soup,boat noodles,ก๋วยเตี๋ยว|1 bowl with meat|450|300|450|20|A
 Rice porridge|jok,congee,khao tom,โจ๊ก,ข้าวต้ม|1 bowl with pork|400|220|340|15|A
-Roti with banana|banana roti,banana pancake thai,โรตี|1 roti with condensed milk|180|420|600|9|A
+Roti with banana|roti,banana roti,banana pancake thai,โรตี|1 roti with condensed milk|180|420|600|9|A
 Spring rolls fried|spring roll,egg roll,ปอเปี๊ยะ|4 small rolls|140|300|400|8|A
 Fresh spring rolls|summer rolls,goi cuon|2 rolls with sauce|200|180|280|12|A
 Steamed fish|steamed fish lime,ปลานึ่ง,ปลานึ่งมะนาว|1 fish portion|250|200|300|38|A
@@ -114,7 +114,7 @@ Biryani|chicken biryani|1 plate|400|600|820|30|A
 Dal|daal,dhal,lentil curry|1 bowl|250|200|320|13|A
 Palak paneer|saag paneer|1 bowl|250|300|430|16|A
 Naan|naan bread|1 piece|100|270|330|9|-
-Chapati|plain roti,flatbread|1 piece|45|110|150|4|-
+Chapati|roti,plain roti,flatbread|1 piece|45|110|150|4|-
 Samosa||1 piece|90|220|300|5|-
 Dosa|masala dosa|1 with potato filling|220|330|450|9|A
 Burger|hamburger,cheeseburger,beef burger|1 with cheese and bun|230|500|700|30|W
@@ -199,7 +199,8 @@ Diet soda|coke zero,diet coke,pepsi max,zero sugar|1 can|330|0|3|0|-
 Orange juice|juice,fruit juice,apple juice|1 glass|250|105|125|2|-
 Smoothie|fruit shake,mango smoothie,mango shake,น้ำปั่น|1 glass with some sugar|400|180|300|3|-
 Milk||1 glass whole|250|150|165|8|-
-Chocolate milk|milkshake|1 glass|250|190|260|8|-
+Chocolate milk||1 glass|250|190|260|8|-
+Milkshake|shake|1 large with ice cream|400|450|650|12|-
 Beer|lager,chang,singha,leo,เบียร์|1 small bottle|330|130|155|1|-
 Wine|red wine,white wine|1 glass|150|115|130|0|-
 Whisky|whiskey,vodka,rum,gin,spirit|1 shot|44|95|105|0|-
@@ -212,58 +213,4 @@ Mayonnaise|mayo|1 tablespoon|14|90|100|0|-
 Sweet chili sauce|ketchup,sauce|1 tablespoon|18|20|40|0|-
 Honey|sugar,syrup|1 tablespoon|20|50|65|0|-
 `.trim().split('\n').map(l => { const p = l.split('|'); return { name: p[0], alt: p[1] ? p[1].split(',') : [], portion: p[2], g: +p[3], low: +p[4], high: +p[5], protein: +p[6], home: p[7] }; });
-
-const ASIA = new Set('TH VN LA KH MM MY SG ID PH JP KR KP CN HK TW MO IN LK NP BD PK MV BT TL BN'.split(' '));
-const BIG = { US: 1.35, CA: 1.2, AU: 1.15, NZ: 1.15 };
-const servings = c => ASIA.has(c) ? 1 : BIG[c] || 1.1;
-const SIZE = { Small: .7, Normal: 1, Large: 1.4 };
-
-const STOP = new Set('a an the of in on with and some big fresh my plate bowl cup glass piece pieces homemade top over style small large'.split(' '));
-const SAME = { prawn: 'shrimp', prawns: 'shrimp', goong: 'shrimp', yoghurt: 'yogurt', veggies: 'vegetable', veg: 'vegetable', chilli: 'chili', chile: 'chili', barbecue: 'grilled', bbq: 'grilled' };
-const norm = s => s.toLowerCase().normalize('NFC').replace(/['’]/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
-const stem = w => { w = SAME[w] || w; if (w.length > 4 && w.endsWith('ies')) return w.slice(0, -3) + 'y'; if (w.length > 4 && /(ch|sh|ss|to)es$/.test(w)) return w.slice(0, -2); return w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w; };
-const words = s => norm(s).split(' ').filter(w => w && !STOP.has(w)).map(stem);
-const THAI = /[\u0e00-\u0e7f]/;
-/* true when a and b differ by at most one typed letter */
-function near(a, b) {
-  if (a === b) return true;
-  if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
-  let i = 0; while (i < a.length && a[i] === b[i]) i++;
-  let x = a.length - 1, y = b.length - 1; while (x >= i && y >= i && a[x] === b[y]) { x--; y--; }
-  return Math.max(x - i, y - i) <= 0 || (x - i === 1 && y - i === 1 && a[i] === b[y] && a[x] === b[i]);
-}
-const INDEX = FOODS.flatMap(f => [f.name, ...f.alt].map(n => ({ f, raw: norm(n), w: words(n) })));
-
-function find(text) {
-  const raw = norm(text), q = words(text.replace(/\d+([.,]\d+)?\s*(g|grams?|ml|x)?\b/gi, ' '));
-  let best = null, top = 0;
-  for (const e of INDEX) {
-    let s = 0;
-    if (e.raw === raw) s = 2;
-    else if (THAI.test(e.raw)) { if (raw.replace(/ /g, '').includes(e.raw)) s = .7 + e.raw.length / 100; }
-    else if (q.length && e.w.length) {
-      let hit = 0; for (const w of e.w) { if (q.includes(w)) hit += 1; else if (q.some(v => near(v, w))) hit += .9; }
-      s = 2 * hit / (q.length + e.w.length);
-    }
-    if (s > top) { top = s; best = e.f; }
-  }
-  return top >= .6 ? best : null;
-}
-
-/* text + size + country -> {name, portion, low, high, protein} or null */
-function estimate(text, size, country) {
-  const own = text.match(/(\d+(?:[.,]\d+)?)\s*(?:k?cals?|calories|kilocalories)\b/i);
-  if (own) { const k = parseFloat(own[1].replace(',', '.')); return { name: text.replace(own[0], '').replace(/[\s,(]+$/, '').trim() || 'My food', portion: 'Your own number', low: k, high: k, protein: null }; }
-  const f = find(text); if (!f) return null;
-  const wt = text.match(/(\d+(?:[.,]\d+)?)\s*(?:g|grams?|ml)\b/i), n = text.match(/^\s*(\d{1,2})\s*x?\s+\D/i);
-  let k, portion = f.portion;
-  if (wt) { const g = parseFloat(wt[1].replace(',', '.')); k = g / f.g; portion = `${g} g or ml, as you typed`; }
-  else {
-    k = SIZE[size] || 1;
-    if (f.home === '-') { if (n && +n[1] > 0) { k *= +n[1]; portion = `${n[1]} × ${f.portion.toLowerCase()}`; } }
-    else k *= servings(country) / (f.home === 'A' ? 1 : 1.1);
-    portion += `, about ${Math.round(f.g * k / 5) * 5} g`;
-  }
-  return { name: f.name, portion, low: f.low * k, high: f.high * k, protein: f.protein * k };
-}
-if (typeof module !== 'undefined') module.exports = { FOODS, find, estimate };
+if (typeof module !== 'undefined') module.exports = { FOODS };
