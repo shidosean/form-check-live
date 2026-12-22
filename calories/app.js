@@ -41,16 +41,17 @@ function remove(i) {
 }
 $('meal').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const box = b.closest('.box'); remove(+b.dataset.x); if (box) box.querySelector('input').focus(); });
 function draw() {
-  const mid = x => (x.low + x.high) / 2, add = f => items.reduce((s, x) => s + f(x), 0), sum = add(mid);
+  const mid = x => (x.low + x.high) / 2, add = f => items.reduce((s, x) => s + f(x), 0), sum = add(mid), known = items.some(x => x.protein != null);
   let at = 0, arcs = '';
   if (sum) for (const x of items) { const p = mid(x) / sum * 100; arcs += `<circle cx="170" cy="170" r="112" fill="none" stroke="${C[x.i]}" stroke-width="34" pathLength="100" stroke-dasharray="${Math.max(p - (items.length > 1 ? 1 : 0), .2)} 100" stroke-dashoffset="${-at}" transform="rotate(-90 170 170)"/>`; at += p; }
   $('plate').innerHTML = `<circle cx="174" cy="178" r="160" opacity=".18"/><circle cx="170" cy="168" r="160" fill="#fff"/><circle cx="170" cy="170" r="140" fill="#f3ead6"/><circle cx="170" cy="170" r="94" fill="#fff"/>${arcs}` +
-    (items.length ? `<text x="170" y="172" font-size="54" font-weight="800">${round(sum)}</text><text x="170" y="198" font-size="17">calories, about</text><text x="170" y="222" font-size="15">${span(add(x => x.low), add(x => x.high))}</text>` : `<text x="170" y="176" font-size="20" font-weight="600">Empty plate</text>`);
+    (items.length ? `<text x="170" y="150" font-size="52" font-weight="800">${round(sum)}</text><text x="170" y="172" font-size="16">calories, about</text><text x="170" y="191" font-size="14">${span(add(x => x.low), add(x => x.high))}</text>${known ? `<text x="170" y="222" font-size="23" font-weight="800" style="fill:#a3170f">${Math.round(add(x => x.protein || 0))} g protein</text>` : ''}` : `<text x="170" y="176" font-size="20" font-weight="600">Empty plate</text>`);
   $('rows').replaceChildren(...items.map(x => { const li = el('li'), dot = el('i'); dot.style.background = C[x.i];
-    li.append(dot, el('b', x.name), el('strong', span(x.low, x.high)), el('span', x.portion + (x.protein == null ? '' : `. ${Math.round(x.protein)} g protein`)));
+    li.append(dot, el('b', x.name), el('strong', span(x.low, x.high)), el('span', x.portion));
+    if (x.protein != null) li.append(el('em', `${Math.round(x.protein)} g protein`));
     if (x.extra.length) li.append(el('span', 'Includes ' + x.extra.map(([t, lo, hi]) => `${t} (${lo < 0 ? '−' + round(-lo) : '+' + span(lo, hi)})`).join('; '), 'ex'));
     li.append(cross(x)); return li; }));
-  $('note').textContent = items.length ? `Total protein about ${Math.round(add(x => x.protein || 0))} g${items.some(x => x.protein == null) ? ', not counting foods where you typed the calories' : ''}.` : '';
+  $('note').textContent = known && items.some(x => x.protein == null) ? 'Protein leaves out foods where you typed only the calories.' : '';
   $('out').className = stale ? 'old' : '';
 }
 /* recount after a change of country or place, still treating the example as an example */
@@ -134,17 +135,17 @@ function product() {
   const serve = num(p.serving_quantity), pack = num(p.product_quantity);
   const c = el('div', null, 'card'), head = el('div'); head.append(el('h2', name), el('p', [p.brands, p.quantity].filter(Boolean).join(', '))); c.append(head);
 
-  let kcal = null, amount;
+  let kcal = null, grams = null, amount;
   if (per != null) {
-    const big = el('p', null, 'kcal'), num1 = document.createTextNode(''), box = el('div'), lab = el('label', `Amount you eat (${unit})`); big.append(num1, el('small', ' calories'));
+    const big = el('p', null, 'kcal'), num1 = document.createTextNode(''), pro = num(n['proteins_100g']), proLine = el('p', null, 'pro'), box = el('div'), lab = el('label', `Amount you eat (${unit})`); big.append(num1, el('small', ' calories'));
     amount = el('input'); amount.id = 'amount'; amount.type = 'number'; amount.min = 0; amount.inputMode = 'decimal'; amount.value = serve > 0 ? serve : 100; lab.htmlFor = 'amount';
-    const set = () => { kcal = Math.max(0, +amount.value || 0) * per / 100; num1.data = Math.round(kcal); };
+    const set = () => { kcal = Math.max(0, +amount.value || 0) * per / 100; num1.data = Math.round(kcal); grams = pro == null ? null : Math.max(0, +amount.value || 0) * pro / 100; proLine.textContent = grams == null ? 'Protein not listed' : `${+grams.toFixed(1)} g protein`; };
     amount.addEventListener('input', set); set(); box.append(lab, amount);
     const quick = el('div', null, 'two'); const q = (t, v) => { const b = el('button', t, 'alt'); b.type = 'button'; b.onclick = () => { amount.value = v; set(); }; quick.append(b); };
     if (serve > 0) q('1 serving', serve); q(`100 ${unit}`, 100); if (pack > 0 && pack !== serve && pack !== 100) q('Whole pack', pack);
     const facts = el('div', null, 'facts');
     for (const [t, k] of [['Protein', 'proteins_100g'], ['Carbs', 'carbohydrates_100g'], ['Sugar', 'sugars_100g'], ['Fat', 'fat_100g']]) { const v = num(n[k]), d = el('div'); d.append(el('b', v == null ? '?' : `${+v.toFixed(1)} g`), t); facts.append(d); }
-    c.append(big, box, quick, el('p', `${Math.round(per)} calories per 100 ${unit}. In each 100 ${unit}:`), facts);
+    const top = el('div'); top.append(big, proLine); c.append(top, box, quick, el('p', `${Math.round(per)} calories per 100 ${unit}. In each 100 ${unit}:`), facts);
   } else c.append(el('p', 'No calories listed for this product yet. Check the label on the pack.'));
 
   const lv = el('div'); lv.append(el('p', nova ? `Processed level ${nova} of 4: ${NOVA[nova][0]}` : 'Processed level: not rated yet', 'lab'));
@@ -156,7 +157,7 @@ function product() {
   c.append(el('p', tags.includes('en:' + slug) || tags.includes('en:world') ? `Listed as sold in ${cname()}.` : tags.length ? `Not listed for ${cname()} (listed for ${tags.slice(0, 3).map(t => t.replace(/^\w+:/, '').replace(/-/g, ' ').replace(/(^| )\w/g, m => m.toUpperCase())).join(', ')}). The recipe can differ by country, so compare with your pack.` : `No country listed, so compare with your pack.`));
   if (per != null) { const b = el('button', 'Add to my meal'); b.type = 'button'; b.onclick = () => {
     const i = N.find(i => !$('food' + i).value.trim()); if (i == null) return cmsg('All four food boxes are full. Clear one in the Meal tab first.');
-    $('food' + i).value = `${name.replace(/\d+([.,]\d+)?\s*(k?cals?|calories)\b/gi, '').slice(0, 80)} ${Math.round(kcal)} kcal`; $('size' + i).value = 'Normal'; show('meal'); check(); scrollTo(0, 0); }; c.append(b); }
+    $('food' + i).value = `${name.replace(/\d+([.,]\d+)?\s*(k?cals?|calories)\b/gi, '').slice(0, 80)} ${Math.round(kcal)} kcal${grams == null ? '' : ` ${Math.round(grams)} g protein`}`; $('size' + i).value = 'Normal'; show('meal'); check(); scrollTo(0, 0); }; c.append(b); }
   const more = el('p'); more.append(link('See or fix this product on Open Food Facts', code)); c.append(more);
   $('prod').replaceChildren(c);
 }

@@ -84,7 +84,7 @@ function one(part, m, size, country, place) {
 /* text + size + country + place -> {name, portion, low, high, protein, extra, skipped} or null */
 function estimate(text, size, country, place) {
   const own = text.match(/(\d+(?:[.,]\d+)?)\s*(?:k?cals?|calories|kilocalories)\b/i);
-  if (own) { const k = parseFloat(own[1].replace(',', '.')); return { name: text.replace(own[0], '').replace(/[\s,(]+$/, '').trim() || 'My food', portion: 'Your own number', low: k, high: k, protein: null, extra: [], skipped: [] }; }
+  if (own) { const k = parseFloat(own[1].replace(',', '.')); const pr = text.match(/(\d+(?:[.,]\d+)?)\s*g(?:rams?)?\s+(?:of\s+)?protein\b/i); return { name: text.replace(own[0], '').replace(pr ? pr[0] : '', '').replace(/[\s,(]+$/, '').trim() || 'My food', portion: 'Your own number', low: k, high: k, protein: pr ? parseFloat(pr[1].replace(',', '.')) : null, extra: [], skipped: [] }; }
   const exact = find(text, country);
   let changes = [], rest = text;
   if (!(exact?.s === 2)) rest = text.replace(CHANGE, (all, how, what) => { how = how.toLowerCase(); what = what.toLowerCase(); if (/extra|more|double/.test(how) && what !== 'sauce') return `+ ${what}`; changes.push([how, what]); return ' '; });
