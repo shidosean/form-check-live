@@ -32,15 +32,19 @@ button:disabled{opacity:.6}
 .view{display:grid;gap:24px 48px}
 form,.stackup{display:grid;gap:12px;align-content:start}
 .food{display:grid;grid-template-columns:minmax(0,1fr) 108px;gap:8px}.food select{padding:0 6px}
+.box{position:relative}.box input{padding-right:44px;text-overflow:ellipsis}.box input::-webkit-calendar-picker-indicator{display:none!important}
+.x{position:absolute;right:2px;top:2px;width:44px;height:44px;min-height:0;padding:0;background:none;color:inherit;font-size:26px;font-weight:400;line-height:1}
+.box input:placeholder-shown+.x{display:none}
+.tip{font-size:15px}
 .acts{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .msg{min-height:24px;font-weight:600}
 #plate{display:block;width:min(100%,340px);margin:0 auto 16px}
 #plate text{text-anchor:middle;fill:#1f1808;font-family:Outfit,system-ui,sans-serif}
 #rows{list-style:none;margin:0;padding:0}
-#rows li{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;border-top:1.5px solid var(--line)}
+#rows li{display:grid;grid-template-columns:16px minmax(0,1fr) auto 44px;gap:2px 10px;padding:12px 0;border-top:1.5px solid var(--line)}
 #rows i{width:16px;height:16px;border-radius:50%;margin-top:4px;border:2px solid #fff}
 #rows b{font-weight:600;overflow-wrap:anywhere}#rows strong{font-weight:800;font-size:20px;line-height:1.2;white-space:nowrap}
-#rows span{grid-column:2/4;font-size:15px}
+#rows span{grid-column:2/4;font-size:15px}#rows .x{position:static;grid-area:1/4/3/5;align-self:center}
 #note{border-top:1.5px solid var(--line);padding-top:12px;font-size:15px}
 .old{opacity:.45}
 .pick{position:relative}.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
@@ -66,12 +70,13 @@ footer{max-width:1000px;margin:auto;padding:0 16px 40px;font-size:14px}
 
 <div class="view" id="meal" role="tabpanel" aria-labelledby="tabMeal">
   <form id="form">
-    <div><label for="food0">Foods</label><div class="food"><input id="food0" list="foods" autocomplete="off" maxlength="120" placeholder="Main dish"><select id="size0" aria-label="Food 1 portion"><option>Small<option selected>Normal<option>Large</select></div></div>
-    <div class="food"><input id="food1" list="foods" autocomplete="off" maxlength="120" aria-label="Food 2" placeholder="Rice, noodles, bread"><select id="size1" aria-label="Food 2 portion"><option>Small<option selected>Normal<option>Large</select></div>
-    <div class="food"><input id="food2" list="foods" autocomplete="off" maxlength="120" aria-label="Food 3" placeholder="Side dish"><select id="size2" aria-label="Food 3 portion"><option>Small<option selected>Normal<option>Large</select></div>
-    <div class="food"><input id="food3" list="foods" autocomplete="off" maxlength="120" aria-label="Food 4" placeholder="Drink or dessert"><select id="size3" aria-label="Food 4 portion"><option>Small<option selected>Normal<option>Large</select></div>
+    <div><label for="food0">Foods</label><div class="food"><div class="box"><input id="food0" list="foods" autocomplete="off" maxlength="120" placeholder="Main dish"><button type="button" class="x" data-x="0" aria-label="Clear food 1">×</button></div><select id="size0" aria-label="Food 1 portion"><option>Small<option selected>Normal<option>Large</select></div></div>
+    <div class="food"><div class="box"><input id="food1" list="foods" autocomplete="off" maxlength="120" aria-label="Food 2" placeholder="Rice, noodles, bread"><button type="button" class="x" data-x="1" aria-label="Clear food 2">×</button></div><select id="size1" aria-label="Food 2 portion"><option>Small<option selected>Normal<option>Large</select></div>
+    <div class="food"><div class="box"><input id="food2" list="foods" autocomplete="off" maxlength="120" aria-label="Food 3" placeholder="Side dish"><button type="button" class="x" data-x="2" aria-label="Clear food 3">×</button></div><select id="size2" aria-label="Food 3 portion"><option>Small<option selected>Normal<option>Large</select></div>
+    <div class="food"><div class="box"><input id="food3" list="foods" autocomplete="off" maxlength="120" aria-label="Food 4" placeholder="Drink or dessert"><button type="button" class="x" data-x="3" aria-label="Clear food 4">×</button></div><select id="size3" aria-label="Food 4 portion"><option>Small<option selected>Normal<option>Large</select></div>
+    <p class="tip">You can type a weight or a count too, like "250 g ribeye" or "6 chicken wings".</p>
     <datalist id="foods"></datalist>
-    <div class="acts"><button>Check calories</button><button type="button" class="alt" id="clear">Clear</button></div>
+    <div class="acts"><button>Check calories</button><button type="button" class="alt" id="clear">Clear all</button></div>
     <p class="msg" id="msg" role="status"></p>
   </form>
   <section aria-label="Estimate"><div id="out"><svg id="plate" viewBox="0 0 340 340" role="img" aria-label="Calories by food"></svg><ul id="rows"></ul></div><p id="note"></p></section>
@@ -90,7 +95,7 @@ footer{max-width:1000px;margin:auto;padding:0 16px 40px;font-size:14px}
 </div>
 </main>
 <footer><p>Meal numbers are estimates from a built-in list, so they can be well off for your cook or portion. Product data comes from <a href="https://world.openfoodfacts.org">Open Food Facts</a> (ODbL), written by volunteers: check the pack, above all for allergies. Your photo stays on your phone; only the barcode number is sent.</p></footer>
-<script src="foods.js"></script>
-<script src="app.js"></script>
+<script src="foods.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

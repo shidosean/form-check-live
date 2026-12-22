@@ -16,6 +16,13 @@ const read = () => ({ country: $('country').value, foods: N.map(i => $('food' + 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(read())); } catch {} };
 const round = n => n < 20 ? Math.round(n) : Math.round(n / 10) * 10;
 const span = (a, b) => round(a) === round(b) ? `${round(a)}` : `${round(a)}–${round(b)}`;
+const cross = x => { const b = el('button', '×', 'x'); b.type = 'button'; b.dataset.x = x.i; b.setAttribute('aria-label', `Remove ${x.name}`); return b; };
+/* empties one box and takes its food off the total */
+function remove(i) {
+  $('food' + i).value = ''; $('size' + i).value = 'Normal'; $('msg').textContent = '';
+  items = items.filter(x => x.i !== i); if (!items.length) stale = false; draw(); save();
+}
+$('meal').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const box = b.closest('.box'); remove(+b.dataset.x); if (box) box.querySelector('input').focus(); });
 function draw() {
   const mid = x => (x.low + x.high) / 2, add = f => items.reduce((s, x) => s + f(x), 0), sum = add(mid);
   let at = 0, arcs = '';
@@ -23,7 +30,7 @@ function draw() {
   $('plate').innerHTML = `<circle cx="174" cy="178" r="160" opacity=".18"/><circle cx="170" cy="168" r="160" fill="#fff"/><circle cx="170" cy="170" r="140" fill="#f3ead6"/><circle cx="170" cy="170" r="94" fill="#fff"/>${arcs}` +
     (items.length ? `<text x="170" y="172" font-size="54" font-weight="800">${round(sum)}</text><text x="170" y="198" font-size="17">calories, about</text><text x="170" y="222" font-size="15">${span(add(x => x.low), add(x => x.high))}</text>` : `<text x="170" y="176" font-size="20" font-weight="600">Empty plate</text>`);
   $('rows').replaceChildren(...items.map(x => { const li = el('li'), dot = el('i'); dot.style.background = C[x.i];
-    li.append(dot, el('b', x.name), el('strong', span(x.low, x.high)), el('span', x.portion + (x.protein == null ? '' : `. ${Math.round(x.protein)} g protein`))); return li; }));
+    li.append(dot, el('b', x.name), el('strong', span(x.low, x.high)), el('span', x.portion + (x.protein == null ? '' : `. ${Math.round(x.protein)} g protein`)), cross(x)); return li; }));
   $('note').textContent = items.length ? `Total protein about ${Math.round(add(x => x.protein || 0))} g${items.some(x => x.protein == null) ? ', not counting foods where you typed the calories' : ''}.` : '';
   $('out').className = stale ? 'old' : '';
 }

@@ -3,6 +3,47 @@
    home: A = Asian plate, W = Western plate (both scale with the country), - = counted item, same everywhere.
    Values are approximate, for a typical cooked serving. */
 const FOODS = `
+Chicken breast, no skin|chicken breast,grilled chicken breast,grilled chicken,chicken,อกไก่|1 cooked breast|150|230|280|45|W
+Chicken breast with skin|chicken breast skin on|1 cooked breast|160|290|340|47|W
+Chicken thigh, no skin|chicken thigh,boneless chicken thigh,สะโพกไก่|2 cooked thighs, boneless|150|270|320|37|W
+Chicken thigh with skin|chicken thigh skin on|2 cooked thighs, boneless|160|360|420|38|W
+Chicken drumstick|drumstick,chicken leg,น่องไก่|1 cooked, with skin|55|105|130|14|-
+Chicken wing|grilled chicken wing,wings,ปีกไก่|1 cooked, with skin|34|90|110|9|-
+Fried chicken wing|fried wings,buffalo wings,hot wings,ปีกไก่ทอด|1 coated and fried|40|115|150|9|-
+Chicken liver|liver,ตับไก่|1 cooked serving|120|180|230|30|W
+Minced chicken|ground chicken,ไก่สับ|1 cooked serving|130|210|270|31|W
+Pork belly|roast pork belly,samgyeopsal,หมูสามชั้น,สามชั้น|1 cooked serving|120|480|620|20|A
+Crispy pork belly|moo krob,crispy pork,หมูกรอบ|1 serving|120|520|680|22|A
+Pork neck|kor moo yang,grilled pork neck,pork collar,คอหมูย่าง,คอหมู|1 grilled serving|140|380|470|32|A
+Pork shoulder|pulled pork,pork butt,สันคอหมู|1 cooked serving|140|350|420|35|W
+Pork tenderloin|pork fillet,สันในหมู|1 cooked serving|140|195|235|37|W
+Pork loin|pork loin steak,pork steak,สันนอกหมู|1 cooked serving, trimmed|150|280|350|41|W
+Pork chop|pork,หมู|1 cooked chop, boneless weight|170|330|450|42|W
+Pork ribs|spare ribs,baby back ribs,bbq ribs,ribs,ซี่โครงหมู|5 to 6 ribs, meat only|200|580|760|46|W
+Minced pork|ground pork,หมูสับ|1 cooked serving|130|320|400|33|W
+Ham|gammon,sliced ham|3 to 4 slices|80|95|140|15|W
+Ribeye steak|ribeye,rib eye,scotch fillet,ริบอาย|1 cooked steak|220|570|680|55|W
+Sirloin steak|sirloin,striploin,new york strip,strip steak,สันนอกวัว|1 cooked steak|200|410|510|54|W
+Fillet steak|beef tenderloin,filet mignon,eye fillet,beef fillet,สันในวัว|1 cooked steak|170|340|440|47|W
+Rump steak|rump,picanha|1 cooked steak|200|370|450|56|W
+T-bone steak|t bone,tbone,porterhouse|1 large steak, meat only|280|670|810|70|W
+Tomahawk steak|tomahawk|Half a steak, meat only|350|900|1100|85|W
+Flank steak|flank,skirt steak,bavette|1 cooked steak|170|320|400|47|W
+Wagyu steak|wagyu beef,wagyu,kobe beef|1 cooked steak|150|540|720|30|W
+Steak|beef steak,beef,เนื้อวัว,สเต็ก|1 cooked steak, average cut|200|450|600|50|W
+Beef brisket|brisket,smoked brisket,เสือร้องไห้|1 cooked serving|150|400|500|40|W
+Beef short ribs|short ribs,beef ribs,galbi|1 cooked serving, meat only|170|660|800|37|W
+Beef shank|beef shin,stewing beef,เนื้อน่องลาย|1 cooked serving|150|290|360|48|W
+Lean minced beef|lean ground beef,lean beef mince|1 cooked serving, about 10% fat|130|260|300|34|W
+Minced beef|ground beef,beef mince,mince,เนื้อสับ|1 cooked serving, about 20% fat|130|320|370|33|W
+Lamb chops|lamb chop,lamb cutlet,rack of lamb,lamb|2 cooked chops, meat only|130|350|430|32|W
+Lamb leg|leg of lamb,roast lamb|1 cooked serving|150|310|390|38|W
+Lamb shoulder|shoulder of lamb|1 cooked serving|150|400|500|34|W
+Lamb shank||1 shank, meat only|220|430|560|60|W
+Minced lamb|ground lamb,lamb mince|1 cooked serving|130|340|400|32|W
+Duck breast|duck breast with skin,อกเป็ด|1 cooked breast with skin|150|350|480|33|W
+Roast duck|duck,duck leg,เป็ดย่าง|1 serving with skin|150|450|540|29|A
+Turkey breast|turkey,roast turkey|1 cooked serving, no skin|150|200|235|44|W
 Shrimp in tamarind sauce|tamarind shrimp,goong makham,กุ้งซอสมะขาม,กุ้งมะขาม|4 to 5 big fried shrimp, sweet sauce|180|400|460|27|A
 Steamed rice|rice,jasmine rice,white rice,boiled rice,ข้าวสวย,ข้าว|About 1 to 1.5 cups cooked|210|250|290|5|A
 Brown rice|riceberry,ข้าวกล้อง|About 1 to 1.5 cups cooked|210|230|270|6|A
@@ -25,6 +66,8 @@ Khao pad|fried rice,egg fried rice,chicken fried rice,shrimp fried rice,ข้�
 Pineapple fried rice|ข้าวผัดสับปะรด|1 plate|380|600|800|18|A
 Khao man gai|hainanese chicken rice,chicken rice,ข้าวมันไก่|1 plate with sauce|350|580|720|30|A
 Khao soi|ข้าวซอย|1 bowl with chicken|450|550|750|28|A
+Crispy pork with rice|khao moo krob,ข้าวหมูกรอบ|1 plate with gravy|350|650|850|25|A
+Red pork with rice|khao moo daeng,bbq pork rice,char siu rice,ข้าวหมูแดง|1 plate with gravy|350|520|680|25|A
 Khao kha moo|pork leg rice,stewed pork leg,ข้าวขาหมู|1 plate with egg|400|620|850|32|A
 Moo ping|grilled pork skewer,pork skewer,หมูปิ้ง|1 skewer|50|100|140|8|-
 Chicken satay|satay,pork satay,สะเต๊ะ|5 skewers with peanut sauce|180|350|480|28|A
@@ -87,12 +130,9 @@ Fish and chips||1 takeaway portion|450|850|1150|38|W
 Sunday roast|roast dinner|1 plate with gravy|550|750|1000|48|W
 Full English breakfast|english breakfast,fry up|1 plate|450|750|1050|42|W
 Shepherds pie|cottage pie|1 serving|350|400|550|24|W
-Steak|beef steak,sirloin,ribeye|1 cooked steak|200|450|600|50|W
-Pork chop||1 cooked chop|170|330|450|42|W
-Grilled chicken breast|chicken breast,grilled chicken,chicken|1 cooked breast|150|230|280|45|W
 Roast chicken||1 cooked serving with skin|170|350|440|42|W
 Salmon|grilled salmon,baked salmon|1 cooked fillet|150|290|350|34|W
-White fish|cod,grilled fish,sea bass,snapper,fish|1 cooked fillet|150|150|210|32|W
+White fish|cod,grilled fish,sea bass,snapper,fish,fish fillet|1 cooked fillet|150|150|210|32|W
 Grilled shrimp|shrimp,boiled shrimp|6 large, little oil|130|130|180|28|W
 Sausage|hot dog sausage|1 sausage|75|200|260|10|-
 Hot dog||1 with bun|150|330|430|13|-
