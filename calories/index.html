@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plate calorie checker</title>
+<meta name="description" content="Check the calories in a mixed meal, or scan a barcode to see calories and how processed a product is. Free, no sign-in.">
+<meta property="og:title" content="Plate calorie checker">
+<meta property="og:description" content="Calories for your meal, or scan a barcode for calories and processing level.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffc83d">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffc83d,#2b1f06);--ink:light-dark(#1f1808,#fff3d6);--field:light-dark(#fff,#46350f);--line:light-dark(#8a6400,#b08f45);--go:#c62a18}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:auto;padding:24px 16px 32px}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0 0 18px;font-weight:800}
+h2{font-size:26px;line-height:1.15;margin:0;font-weight:800;overflow-wrap:anywhere}
+p{margin:0}a{color:inherit}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+label,.lab{font-weight:600;display:block;margin-bottom:4px}
+input,select{width:100%;height:48px;font:inherit;color:inherit;background:var(--field);border:1.5px solid var(--line);border-radius:10px;padding:0 12px}
+button,.btn{min-height:52px;font:600 17px Outfit,system-ui,sans-serif;border-radius:10px;border:0;padding:0 18px;cursor:pointer;background:var(--go);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center}
+.alt{background:none;color:inherit;border:1.5px solid var(--line)}
+button:disabled{opacity:.6}
+.top{display:grid;gap:14px;margin-bottom:20px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--line);border-radius:12px;padding:4px;gap:4px}
+.tabs button{min-height:46px;background:none;color:inherit;border-radius:8px}
+.tabs [aria-selected=true]{background:var(--ink);color:var(--bg)}
+.view{display:grid;gap:24px 48px}
+form,.stackup{display:grid;gap:12px;align-content:start}
+.food{display:grid;grid-template-columns:minmax(0,1fr) 108px;gap:8px}.food select{padding:0 6px}
+.acts{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.msg{min-height:24px;font-weight:600}
+#plate{display:block;width:min(100%,340px);margin:0 auto 16px}
+#plate text{text-anchor:middle;fill:#1f1808;font-family:Outfit,system-ui,sans-serif}
+#rows{list-style:none;margin:0;padding:0}
+#rows li{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;border-top:1.5px solid var(--line)}
+#rows i{width:16px;height:16px;border-radius:50%;margin-top:4px;border:2px solid #fff}
+#rows b{font-weight:600;overflow-wrap:anywhere}#rows strong{font-weight:800;font-size:20px;line-height:1.2;white-space:nowrap}
+#rows span{grid-column:2/4;font-size:15px}
+#note{border-top:1.5px solid var(--line);padding-top:12px;font-size:15px}
+.old{opacity:.45}
+.pick{position:relative}.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.pick:focus-within{outline:3px solid var(--go);outline-offset:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{background:#fff;color:#1f1808;border-radius:18px;padding:20px;display:grid;gap:16px;box-shadow:5px 9px 0 #0003;--line:#8a6400;--field:#fff;color-scheme:light}
+.kcal{font-size:64px;font-weight:800;line-height:1}.kcal small{font-size:18px;font-weight:400}
+.nova{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.nova span{height:44px;display:grid;place-items:center;font-weight:800;font-size:20px;background:#eee4cb;color:#6d5f3d;border-radius:6px}
+.nova .on{color:#fff;outline:3px solid #1f1808;outline-offset:1px}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-size:14px}.facts b{display:block;font-size:19px}
+footer{max-width:1000px;margin:auto;padding:0 16px 40px;font-size:14px}
+@media(min-width:680px){main{padding-top:40px}.view{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.top{grid-template-columns:repeat(2,minmax(0,1fr));gap:48px;align-items:end}}
+</style>
+</head>
+<body>
+<main>
+<h1>What's on your plate?</h1>
+<div class="top">
+  <div><label for="country">Country</label><select id="country"></select></div>
+  <div class="tabs" role="tablist"><button id="tabMeal" role="tab" aria-controls="meal" aria-selected="true">Meal</button><button id="tabCode" role="tab" aria-controls="code" aria-selected="false">Barcode</button></div>
+</div>
+
+<div class="view" id="meal" role="tabpanel" aria-labelledby="tabMeal">
+  <form id="form">
+    <div><label for="food0">Foods</label><div class="food"><input id="food0" list="foods" autocomplete="off" maxlength="120" placeholder="Main dish"><select id="size0" aria-label="Food 1 portion"><option>Small<option selected>Normal<option>Large</select></div></div>
+    <div class="food"><input id="food1" list="foods" autocomplete="off" maxlength="120" aria-label="Food 2" placeholder="Rice, noodles, bread"><select id="size1" aria-label="Food 2 portion"><option>Small<option selected>Normal<option>Large</select></div>
+    <div class="food"><input id="food2" list="foods" autocomplete="off" maxlength="120" aria-label="Food 3" placeholder="Side dish"><select id="size2" aria-label="Food 3 portion"><option>Small<option selected>Normal<option>Large</select></div>
+    <div class="food"><input id="food3" list="foods" autocomplete="off" maxlength="120" aria-label="Food 4" placeholder="Drink or dessert"><select id="size3" aria-label="Food 4 portion"><option>Small<option selected>Normal<option>Large</select></div>
+    <datalist id="foods"></datalist>
+    <div class="acts"><button>Check calories</button><button type="button" class="alt" id="clear">Clear</button></div>
+    <p class="msg" id="msg" role="status"></p>
+  </form>
+  <section aria-label="Estimate"><div id="out"><svg id="plate" viewBox="0 0 340 340" role="img" aria-label="Calories by food"></svg><ul id="rows"></ul></div><p id="note"></p></section>
+</div>
+
+<div class="view" id="code" role="tabpanel" aria-labelledby="tabCode" hidden>
+  <div class="stackup">
+    <div class="two">
+      <label class="btn pick">Take photo<input type="file" id="cam" accept="image/*" capture="environment"></label>
+      <label class="btn alt pick">Upload photo<input type="file" id="pic" accept="image/*"></label>
+    </div>
+    <form id="look"><div><label for="num">Or type the number under the bars</label><div class="acts"><input id="num" inputmode="numeric" autocomplete="off" maxlength="20"><button class="alt">Look up</button></div></div></form>
+    <p class="msg" id="cmsg" role="status">Fill the photo with the barcode, flat and in focus.</p>
+  </div>
+  <section id="prod" aria-label="Product" aria-live="polite"></section>
+</div>
+</main>
+<footer><p>Meal numbers are estimates from a built-in list, so they can be well off for your cook or portion. Product data comes from <a href="https://world.openfoodfacts.org">Open Food Facts</a> (ODbL), written by volunteers: check the pack, above all for allergies. Your photo stays on your phone; only the barcode number is sent.</p></footer>
+<script src="foods.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
