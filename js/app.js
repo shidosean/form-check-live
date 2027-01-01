@@ -64,7 +64,7 @@ const store = {
       got.forEach((snap, i) => {
         const k = [...DAYS, 'fuel', 'log', 'hist'][i];
         if (k === 'hist') { const v = snap.exists ? JSON.parse(JSON.stringify(snap.data())) : null; const n0 = hist.length; hist = mergeHist(v && Array.isArray(v.list) ? v.list : [], hist); this.local('hist', { list: hist }); if (hist.length > (v && v.list ? v.list.length : 0)) this.save('hist'); return; }
-        if (snap.exists) { const v = JSON.parse(JSON.stringify(snap.data())); if (k === 'log') { if (Array.isArray(v.done)) log = { done: v.done.filter(x => typeof x === 'string') }; if (Array.isArray(v.w)) log.w = v.w; if (v.kc && typeof v.kc === 'object') log.kc = v.kc; const lk = this.local('log'); if (lk && lk.kc) log.kc = Object.assign({}, lk.kc, log.kc); this.local('log', log); return; } if (k === 'fuel') fuel = Object.assign(fuel, v); else week[k] = { rest: !!v.rest, items: v.items || [], ...(Array.isArray(v.extra) ? { extra: v.extra } : {}), ...(Array.isArray(v.alt) ? { alt: v.alt, mode: v.mode === 'home' ? 'home' : 'gym' } : {}) }; this.local(k, k === 'fuel' ? fuel : week[k]); }
+        if (snap.exists) { const v = JSON.parse(JSON.stringify(snap.data())); if (k === 'log') { if (Array.isArray(v.done)) log = { done: v.done.filter(x => typeof x === 'string') }; if (Array.isArray(v.w)) log.w = v.w; if (v.kc && typeof v.kc === 'object') log.kc = v.kc; const lk = this.local('log'); if (lk && lk.kc) log.kc = Object.assign({}, lk.kc, log.kc); this.local('log', log); return; } if (k === 'fuel') fuel = Object.assign(fuel, v); else week[k] = { rest: !!v.rest, items: v.items || [], ...(Array.isArray(v.extra) ? { extra: v.extra } : {}), ...(typeof v.wk === 'string' ? { wk: v.wk } : {}), ...(Array.isArray(v.alt) ? { alt: v.alt, mode: v.mode === 'home' ? 'home' : 'gym' } : {}) }; this.local(k, k === 'fuel' ? fuel : week[k]); }
       });
       this.mode = 'account'; note(); renderAll();
     } catch (e) { this.db = null; note(); }
@@ -116,7 +116,7 @@ function renderPlan() {
   let body;
   if (w.rest) body = `<div class="rest"><h3>Rest day</h3><p class="muted">Recovery is when you get stronger. A walk or light stretching is fine.</p></div>`;
   else if (!w.items.length) body = `<div class="empty"><p>Nothing planned for ${DAYN[di]} yet.</p>${DAYS.every(d => !week[d].items.length) ? '<button class="btn" data-act="starter">Load a starter week (3 days, full body)</button>' : ''}</div>`;
-  else body = `<ul class="items">${w.items.map((it, i) => {
+  else body = (w.wk && KBW[w.wk] ? `<div class="notice kbw-note"><b>${esc(KBW[w.wk].name)}</b> · ${esc(KBW[w.wk].how)}</div>` : '') + `<ul class="items">${w.items.map((it, i) => {
     const ex = BY[it.id]; if (!ex) return '';
     const timed = !!ex.note;
     return `<li class="item" data-i="${i}"><div class="stage"><canvas data-thumb="${esc(ex.id)}"></canvas></div>
@@ -187,6 +187,31 @@ const STARTER = {
   wed: [['rdl', 3, 8], ['ohp', 3, 8], ['lat-pulldown', 3, 10], ['lunge', 3, 10], ['crunch', 3, 15]],
   fri: [['leg-press', 3, 10], ['pushup', 3, 12], ['cable-row', 3, 10], ['curl', 3, 12], ['pushdown', 3, 12]],
 };
+// Full-body kettlebell workouts: [id, sets, reps, secs]. Reps marked "each side" in `how` are per side.
+const KBW = {
+  'kb-start': { name: 'Beginner full body', level: 'Beginner', mins: 30, days: '3 days a week, a rest day between',
+    how: 'Straight sets: finish all sets of one exercise, then move on. Rest 60–90 s between sets. Presses, rows and carries: do the reps on each side. Pick a bell you could lift 3–4 more times at the end of each set.',
+    items: [['kb-goblet-squat', 3, 10], ['kb-deadlift', 3, 10], ['kb-press', 3, 8], ['kb-row', 3, 10], ['kb-swing', 3, 15], ['kb-suitcase-carry', 2, 0, 30]] },
+  'kb-ss': { name: 'Simple & Sinister', level: 'All levels', mins: 20, days: '5–6 days a week (Pavel Tsatsouline)',
+    how: '100 one-arm swings: 10 every 30 s, switching hands each set (about 5 min). Rest 1 min. Then 10 get-ups: 1 each minute, alternating sides (about 10 min). Move up a bell size once this feels strong on most days.',
+    items: [['kb-swing-1arm', 10, 10], ['kb-turkish-get-up', 10, 1]] },
+  'kb-strength': { name: 'Full-body strength', level: 'Intermediate', mins: 40, days: '2–3 days a week',
+    how: 'Heavier bell, lower reps. Rest 2 min between sets. Clean, squat, press, single-leg deadlift and windmill: reps on each side. Stop a set if your form slips.',
+    items: [['kb-clean', 4, 5], ['kb-front-squat', 4, 6], ['kb-press', 4, 5], ['kb-gorilla-row', 4, 8], ['kb-single-leg-rdl', 3, 8], ['kb-windmill', 2, 5]] },
+  'kb-burn': { name: 'Fat-burn circuit', level: 'Beginner+', mins: 25, days: '2–4 days a week',
+    how: 'Best as a circuit: one set of each move back to back, rest 60–90 s, repeat for 4 rounds. Renegade rows and lunges: reps on each side. Use a lighter bell than for strength work and keep moving.',
+    items: [['kb-swing', 4, 20], ['kb-goblet-squat', 4, 12], ['kb-renegade-row', 4, 8], ['kb-thruster', 4, 10], ['kb-high-pull', 4, 12], ['kb-racked-lunge', 4, 8]] },
+  'kb-power': { name: 'Power & conditioning', level: 'Advanced', mins: 35, days: '2 days a week',
+    how: 'Explosive work first while you are fresh. Snatch, clean & press and get-up: reps on each side. Rest 60–90 s between sets, 2 min before the get-ups. Only do snatches once your swing and clean are solid.',
+    items: [['kb-swing', 5, 15], ['kb-snatch', 5, 5], ['kb-clean-press', 4, 5], ['kb-push-press', 3, 6], ['kb-turkish-get-up', 3, 1]] },
+};
+function kbWorkoutsHtml() {
+  return `<section class="kbw" style="grid-column:1/-1"><h2>Full-body kettlebell workouts</h2><p class="muted small">Ready-made sessions. Put one on a day, then use ▶ Start workout or ● Live workout on the Plan page.</p>
+    ${Object.entries(KBW).map(([k, w]) => `<details class="kbw-card"><summary><div><b>${esc(w.name)}</b><small>${esc(w.level)} · about ${w.mins} min · ${esc(w.days)}</small></div><span class="kbw-n">${w.items.length} moves</span></summary>
+      <p class="small">${esc(w.how)}</p>
+      <ol class="kbw-list">${w.items.map(([id, st, r, sec]) => `<li><button class="linkish" data-open="${esc(id)}">${esc(BY[id] ? BY[id].name : id)}</button><span>${st} × ${r ? r + (r === 1 ? ' rep' : ' reps') : sec + ' s'}</span></li>`).join('')}</ol>
+      <div class="kbw-add"><select data-kbday="${k}" aria-label="Day for ${esc(w.name)}">${DAYS.map((d, i) => `<option value="${d}" ${d === selDay ? 'selected' : ''}>${DAYN[i]}${week[d].items.length && !week[d].rest ? ' (replaces ' + week[d].items.length + ')' : ''}</option>`).join('')}</select><button class="btn hot" data-kbput="${k}">Put on this day</button></div></details>`).join('')}</section>`;
+}
 function newItem(id, sets = 3, reps = 10, secs = 30) { return { k: 'i' + (uidN++), id, sets, reps, secs }; }
 $('#week').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; selDay = b.dataset.day; renderPlan(); });
 $('#dayCard').addEventListener('click', e => {
@@ -210,7 +235,7 @@ $('#dayCard').addEventListener('click', e => {
 });
 $('#dayCard').addEventListener('change', e => {
   if (e.target.id !== 'copyTo' || !e.target.value) return;
-  const to = e.target.value; const src = week[selDay]; week[to] = { rest: src.rest, items: src.items.map(it => ({ ...it, k: 'i' + (uidN++) })), ...(src.extra && src.extra.length ? { extra: src.extra.map(x => ({ ...x, k: 'x' + (uidN++) })) } : {}), ...(src.alt ? { mode: src.mode, alt: src.alt.map(it => ({ ...it, k: 'i' + (uidN++) })) } : {}) };
+  const to = e.target.value; const src = week[selDay]; week[to] = { rest: src.rest, ...(src.wk ? { wk: src.wk } : {}), items: src.items.map(it => ({ ...it, k: 'i' + (uidN++) })), ...(src.extra && src.extra.length ? { extra: src.extra.map(x => ({ ...x, k: 'x' + (uidN++) })) } : {}), ...(src.alt ? { mode: src.mode, alt: src.alt.map(it => ({ ...it, k: 'i' + (uidN++) })) } : {}) };
   store.save(to); selDay = to; renderPlan();
 });
 
@@ -225,7 +250,7 @@ function renderLib() {
     (!q || (e.name + ' ' + e.primary.concat(e.secondary).map(m => MNAME[m]).join(' ') + ' ' + e.eq).toLowerCase().includes(q)));
   $('#libCount').textContent = `${list.length} of ${LIB.length}`;
   const banner = adding ? `<div class="notice" style="grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="margin-right:auto">Adding to <b>${DAYN[DAYS.indexOf(adding)]}</b>. Tap + on as many as you like.</span><button class="btn" data-done>Done</button></div>` : '';
-  $('#lib').innerHTML = banner + list.map(e => `<div class="ex"><button style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:8px" data-open="${esc(e.id)}">
+  $('#lib').innerHTML = banner + (cat === 'Kettlebell' && !adding && !q ? kbWorkoutsHtml() : '') + list.map(e => `<div class="ex"><button style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:8px" data-open="${esc(e.id)}">
     <div class="stage"><canvas data-thumb="${esc(e.id)}"></canvas></div><h3>${esc(e.name)}</h3></button>
     <div class="m"><span>${esc(e.eq)} · ${e.primary.map(m => MNAME[m]).join(', ')}</span>${adding ? `<button class="icon" data-add="${esc(e.id)}" aria-label="Add ${esc(e.name)}" style="font-size:20px;font-weight:700">+</button>` : `<span class="badge ${e.check}">${e.check === 'full' ? 'Full check' : 'Guide'}</span>`}</div></div>`).join('');
   $$('#lib canvas[data-thumb]').forEach(c => thumb(c, BY[c.dataset.thumb]));
@@ -235,6 +260,8 @@ $('#cats').addEventListener('click', e => { const b = e.target.closest('[data-ca
 $('#lib').addEventListener('click', e => {
   const a = e.target.closest('[data-add]'), o = e.target.closest('[data-open]');
   if (e.target.closest('[data-done]')) { selDay = adding; adding = null; go('plan'); return; }
+  const kp = e.target.closest('[data-kbput]');
+  if (kp) { const k = kp.dataset.kbput, w = KBW[k], d = $(`#lib [data-kbday="${k}"]`).value; week[d] = { rest: false, wk: k, items: w.items.map(([id, st, r, sec]) => newItem(id, st, r || 10, sec || 30)), ...(week[d].extra ? { extra: week[d].extra } : {}) }; store.save(d); selDay = d; go('plan'); return; }
   if (a) { addTo(adding, a.dataset.add); a.textContent = '✓'; return; }
   if (o) openDetail(o.dataset.open);
 });
