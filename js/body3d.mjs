@@ -1,7 +1,7 @@
 // MuscleSire 3D body: a smooth, lit human mannequin drawn with three.js (MIT), posed from the app's own skeleton.
 // One shared WebGL renderer draws every figure, then each frame is copied into that figure's 2D canvas.
 // World units are metres, floor at y = 0, the figure faces +x, +z is the figure's near (left-of-screen in side view) side.
-import {
+import { Box3,
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, BufferGeometry, Float32BufferAttribute, SphereGeometry, CylinderGeometry,
   BoxGeometry, TorusGeometry, PlaneGeometry, MeshStandardMaterial, MeshBasicMaterial, HemisphereLight, DirectionalLight,
   Vector3, Vector4, MeshPhysicalMaterial, Matrix4, Quaternion, CanvasTexture, AdditiveBlending, ACESFilmicToneMapping, SRGBColorSpace, DoubleSide,
@@ -156,8 +156,8 @@ function buildBody(F = 0) {
     const hand = new Group(); const palm = new Mesh(new SphereGeometry(1, 16, 12), mat); palm.scale.set(.026 - .003 * F, .05 - .005 * F, .04 - .005 * F); palm.position.set(0, .05, 0); hand.add(palm);
     const thumb = new Mesh(new SphereGeometry(1, 12, 8), mat); thumb.scale.set(.012, .028, .012); thumb.position.set(.02, .035, .022); hand.add(thumb);
     g.add(hand); M['hand' + s] = hand;
-    const foot = new Group(); const sole = new Mesh(new SphereGeometry(1, 20, 12), mat); sole.scale.set(.036 - .003 * F, .12 - .012 * F, .05 - .006 * F); sole.position.set(0, .09, 0); foot.add(sole);
-    const heel = new Mesh(new SphereGeometry(.036, 14, 10), mat); heel.position.set(0, -.005, 0); foot.add(heel);
+    const foot = new Group(); const sole = new Mesh(new SphereGeometry(1, 20, 12), mat); sole.scale.set(.036 - .003 * F, .12 - .012 * F, .05 - .006 * F); sole.position.set(.036, .09, 0);   /* sole under the ankle (ankle joint sits ~8 cm up) */ foot.add(sole);
+    const heel = new Mesh(new SphereGeometry(.04, 14, 10), mat); heel.position.set(.036, -.005, 0); foot.add(heel);
     g.add(foot); M['foot' + s] = foot;
   }
   part('torso', section(PROF.torso, 70, 72, 0, Math.PI * 2, -.22, 1.1, 0, maskFn('torso'), reliefFn('torso', 1, F)), glowSkin(skin)); part('neck', section(PROF.neck, 8, 20, 0, Math.PI * 2, 0, 1, 0, maskFn('neck')), glowSkin(skin));
@@ -172,7 +172,7 @@ function buildBody(F = 0) {
     const cap = new Mesh(new SphereGeometry(1, 32, 20, 0, Math.PI * 2, 0, Math.PI * .34), hair); cap.scale.set(.104, .122, .094); cap.position.set(-.004, .004, 0); head.add(cap);
     const back = new Mesh(new SphereGeometry(1, 32, 20, -Math.PI / 2, Math.PI, 0, Math.PI * .66), hair); back.scale.set(.104, .122, .094); back.position.set(-.004, .004, 0); head.add(back);
     const tie = new Mesh(new SphereGeometry(1, 16, 12), hair); tie.scale.set(.036, .036, .034); tie.position.set(-.1, .03, 0); head.add(tie);
-    const tail = new Mesh(new SphereGeometry(1, 18, 14), hair); tail.scale.set(.03, .085, .028); tail.position.set(-.122, -.045, 0); tail.rotation.z = -.25; head.add(tail);
+    const tail = new Mesh(new SphereGeometry(1, 18, 14), hair); tail.scale.set(.03, .085, .028); tail.position.set(-.122, -.045, 0); tail.rotation.z = -.25; head.add(tail); M.hair = { tie, tail, cap, back };
   }
   g.add(head); M.head = head;
   // muscle shells, built lazily per muscle name
@@ -183,23 +183,38 @@ function buildBody(F = 0) {
 // ---------- props (cached per exercise)
 function box(x0, x1, y0, y1, zh, mat) { const m = new Mesh(new BoxGeometry(x1 - x0, y1 - y0, zh * 2), mat); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0); return m; }
 function cyl(r, len, mat, seg = 24) { return new Mesh(new CylinderGeometry(r, r, len, seg), mat); }
+// the skeleton runs through the middle of the body, so pads sit one body-thickness away from it
+const PAD_GAP = .04;
 function staticProps(ex) {
   const g = new Group();
   for (const p of ex.props) {
     if (p.t === 'mat') { const m = box(-1.25, 1.05, 0, .012, .32, padDark); g.add(m); }
     if (p.t === 'bench' || p.t === 'box') {
       if (p.t === 'box') g.add(box(p.x0, p.x1, 0, p.y, .25, pad));
-      else { g.add(box(p.x0, p.x1, p.y - .07, p.y, .17, pad)); for (const x of [p.x0 + .08, p.x1 - .08]) { const l = box(x - .02, x + .02, 0, p.y - .07, .14, steel); g.add(l); } }
+      else { const y = p.y - PAD_GAP; g.add(box(p.x0, p.x1, y - .07, y, .17, pad)); for (const x of [p.x0 + .08, p.x1 - .08]) { const l = box(x - .02, x + .02, 0, y - .07, .14, steel); g.add(l); } }
     }
     if (p.t === 'seat' || p.t === 'recline') {
-      g.add(box(p.x0, p.x1, p.y - .06, p.y, .17, pad)); const post = box((p.x0 + p.x1) / 2 - .025, (p.x0 + p.x1) / 2 + .025, 0, p.y - .06, .025, steel); g.add(post);
-      if (p.back) { const a = V(p.x0 + .02, p.y, 0), b = V(p.back[0], p.back[1], 0), m = new Mesh(new BoxGeometry(.08, 1, .32), pad); place(m, a, b, V(1, 0, 0), false); m.scale.set(1, a.distanceTo(b), 1); m.position.copy(a).lerp(b, .5); m.position.x -= .0; g.add(m); }
+      const y = p.y - PAD_GAP; g.add(box(p.x0, p.x1, y - .06, y, .17, pad)); const post = box((p.x0 + p.x1) / 2 - .025, (p.x0 + p.x1) / 2 + .025, 0, y - .06, .025, steel); g.add(post);
+      if (p.back) { const d0 = V(p.back[0] - p.x0 - .02, p.back[1] - p.y, 0).normalize(), n = V(-d0.y, d0.x, 0).multiplyScalar(PAD_GAP);   // back pad set behind the body's back, not inside it
+        const a = V(p.x0 + .02, y, 0).add(n), b = V(p.back[0], p.back[1], 0).add(n), m = new Mesh(new BoxGeometry(.08, 1, .32), pad); place(m, a, b, V(1, 0, 0), false); m.scale.set(1, a.distanceTo(b), 1); m.position.copy(a).lerp(b, .5); m.position.x -= .0; g.add(m); }
     }
     if (p.t === 'rail') for (const z of [-.27, .27]) { const c = cyl(.02, p.x1 - p.x0, steel); c.rotation.z = Math.PI / 2; c.position.set((p.x0 + p.x1) / 2, p.y, z); g.add(c); if (p.legs) for (const x of [p.x0 + .05, p.x1 - .05]) { const l = cyl(.018, p.y, steel); l.position.set(x, p.y / 2, z); g.add(l); } }
-    if (p.t === 'pullbar') { const c = cyl(.016, 1.3, chrome); c.rotation.x = Math.PI / 2; c.position.set(p.x, p.y, 0); g.add(c); }
+    if (p.t === 'pullbar') { const c = cyl(.018, 1.36, chrome); c.rotation.x = Math.PI / 2; c.position.set(p.x, p.y, 0); g.add(c);
+      for (const z of [-.66, .66]) {   /* uprights stand behind the person, arms reach forward to the bar: nothing in front of the body in side view */
+        const px = p.x - .45, post = new Mesh(new BoxGeometry(.06, p.y + .06, .06), steel); post.position.set(px, (p.y + .06) / 2, z);
+        const arm = new Mesh(new BoxGeometry(.45, .05, .05), steel); arm.position.set(px + .225, p.y + .035, z);
+        const foot = new Mesh(new BoxGeometry(.7, .04, .07), steel); foot.position.set(px, .02, z);
+        for (const m of [post, arm, foot]) { m.userData.fixed = true; g.add(m); } } }
     if (p.t === 'thighpad') { const c = cyl(.05, .4, pad); c.rotation.x = Math.PI / 2; c.position.set(p.x, p.y, 0); g.add(c); }
-    if (p.t === 'preacher') { const m = new Mesh(new BoxGeometry(.3, .06, .4), pad); m.position.set(p.x - .05, p.y - .1, 0); m.rotation.z = .78; g.add(m); }
-    if (p.t === 'hyper') { const m = new Mesh(new BoxGeometry(.22, .1, .36), pad); m.position.set(p.x + .03, p.y + .01, 0); m.rotation.z = .3; g.add(m); const l = box(p.x - .24, p.x - .2, 0, p.y - .05, .03, steel); g.add(l); }
+    if (p.t === 'preacher') { const m = new Mesh(new BoxGeometry(.3, .06, .4), pad); m.position.set(p.x - .05, p.y - .115, 0); m.rotation.z = .78; g.add(m); }
+    if (p.t === 'hyper') { const m = new Mesh(new BoxGeometry(.13, .1, .36), pad); m.position.set(p.x - .002, p.y - .2, 0); m.rotation.z = .75; m.userData.fixed = true; g.add(m); const l = box(p.x + .005, p.x + .045, 0, p.y - .24, .03, steel); l.userData.fixed = true; g.add(l); /* just below the hip bones, along the front of the thighs */
+      if (p.ankle) {   /* ankle roller on the back of the lower calves, footplate under the balls of the feet, frame on the floor */
+        const [ax, ay] = p.ankle, r = cyl(.045, .4, pad); r.rotation.x = Math.PI / 2; r.position.set(ax - .05, ay + .07, 0); g.add(r);
+        const fp = new Mesh(new BoxGeometry(.03, .16, .42), steel); fp.position.set(ax + .09, ay - .09, 0); fp.rotation.z = .9; g.add(fp);
+        const up = box(ax - .07, ax - .03, 0, ay + .03, .03, steel); g.add(up); const base = box(ax - .12, p.x + .12, 0, .035, .2, steel); g.add(base);
+        const br = box(ax + .04, ax + .08, 0, ay - .12, .03, steel); g.add(br);
+        [r, fp, up, base, br].forEach(o => { o.userData.fixed = true; });
+      } }
     if (p.t === 'cable' && p.from_) { const d = new Mesh(new CylinderGeometry(.06, .06, .04, 24), steel); d.rotation.x = Math.PI / 2; d.position.set(p.from_[0], p.from_[1], 0); g.add(d); }
   }
   return g;
@@ -254,12 +269,28 @@ function pose(J, front) {
     place(M['upper' + s], sh, el, armFront); place(M['fore' + s], el, hd, armFront);
     M['elbow' + s].position.copy(el); M['wrist' + s].position.copy(hd); M['delt' + s].position.copy(sh).addScaledVector(V(0, -1, 0), .01);
     // hand continues the forearm; foot from ankle to toe with the sole down
-    const hEnd = hd.clone().addScaledVector(fore.clone().normalize(), .1); place(M['hand' + s], hd, hEnd, f, false);
-    const legUp = tmp.subVectors(kn, an).clone(); place(M['foot' + s], an, toe, legUp.negate(), false);
+    // hand continues the forearm, except on the floor: there the wrist bends and the hand lies flat, palm down
+    const fd = fore.clone().normalize();
+    const dyMin = (.034 - hd.y) / .1;   // the fingertips may come no lower than the floor
+    if (fd.y < dyMin) {
+      const flat = V(fd.x, 0, fd.z); if (flat.lengthSq() < .01) flat.set(f.x, 0, f.z); if (flat.lengthSq() < .01) flat.set(1, 0, 0); flat.normalize();
+      const dy = Math.max(-1, Math.min(0, dyMin)), dir = flat.multiplyScalar(Math.sqrt(1 - dy * dy)); dir.y = dy;
+      const w = Math.min(1, (dy - fd.y) / Math.max(.05, -fd.y));   // how far the wrist bends back
+      place(M['hand' + s], hd, hd.clone().addScaledVector(dir, .1), f.clone().lerp(V(0, 1, 0), w).normalize(), false);
+    } else place(M['hand' + s], hd, hd.clone().addScaledVector(fd, .1), f, false);
+    // sole faces the floor (world down, squared to the foot); only when the foot points straight down use the shin
+    const legUp = tmp.subVectors(kn, an).clone(), fAx = V().subVectors(toe, an).normalize(), soleDn = Math.abs(fAx.y) < .9 ? V(0, -1, 0) : legUp.negate();
+    place(M['foot' + s], an, toe, soleDn, false);
   }
   const pel = P3(J.pelvis), ch = P3(J.chest), nk = P3(J.neck), hd = P3(J.head);
   place(M.torso, pel, ch, f); place(M.neck, ch.clone().addScaledVector(tmp.subVectors(ch, pel).normalize(), -.02), nk, f);
   const up = tmp.subVectors(hd, nk).normalize().clone(); place(M.head, hd.clone().addScaledVector(up, -.02), hd.clone().add(up), f, false);
+  if (M.hair) {   // lying on the back: the ponytail lies flat along the floor instead of hanging through it
+    M.head.updateMatrixWorld(); const hx = V(1, 0, 0).applyQuaternion(M.head.quaternion);   // where the face points
+    const faceUp = hx.y > .25 ? Math.min(1, (hx.y - .25) / .4) : 0, { tie, tail } = M.hair;
+    tie.position.set(-.1 + .022 * faceUp, .03 - .02 * faceUp, 0); tie.scale.set(.036 - .02 * faceUp, .036, .034);
+    tail.position.set(-.122 + .034 * faceUp, -.045 + .005 * faceUp, (.03) * faceUp); tail.rotation.set(.9 * faceUp, 0, -.25 + .25 * faceUp); tail.scale.set(.03 - .016 * faceUp, .085 - .02 * faceUp, .028 + .008 * faceUp);   // fanned out sideways under the head
+  }
   return M;
 }
 
@@ -290,8 +321,11 @@ function buildDyn(ex) {
   });
   return out;
 }
-function props(ex, J, kb) {
-  let c = propCache.get(ex.id); if (!c) { c = { st: staticProps(ex), dyn: buildDyn(ex) }; propCache.set(ex.id, c); }
+function props(ex, J, kb, fitPoses, sex) {
+  let c = propCache.get(ex.id); if (!c) { c = { st: staticProps(ex), dyn: buildDyn(ex), fit: {} }; c.st.traverse(o => { if (o.isMesh) o.userData.base = o.position.clone(); }); propCache.set(ex.id, c); }
+  const k = sex === 'f' ? 'f' : 'm';
+  if (!c.fit[k] && fitPoses && fitPoses.length) c.fit[k] = fitProps(c.st, fitPoses);
+  if (c.fitFor !== k) { const off = c.fit[k]; c.st.traverse(o => { if (!o.isMesh) return; o.position.copy(o.userData.base).add(off && off.get(o) || V()); if (o.userData.baseScale) o.scale.copy(o.userData.baseScale); const f = off && off.scales && off.scales.get(o); if (f) o.scale[f[0]] *= f[1]; }); c.fitFor = c.fit[k] ? k : null; }
   if (propRoot.userData.id !== ex.id) { propRoot.clear(); propRoot.add(c.st); for (const d of c.dyn) for (const o of d.objs) propRoot.add(o); propRoot.userData.id = ex.id; }
   const mid = (a, b) => P3(a).lerp(P3(b), .5); let kbi = 0;
   for (const { p, objs } of c.dyn) {
@@ -305,6 +339,100 @@ function props(ex, J, kb) {
     if (p.t === 'cable' && p.from_) { const a = V(p.from_[0], p.from_[1], 0), hs = p.handle === 'bar' ? ['hand'] : ['hand', 'hand2'];
       hs.forEach((h, k) => { const b = P3(J[h]); if (p.handle === 'bar') b.z = 0; place(objs[k], a, b, V(1, 0, 0)); if (p.handle === 'bar') objs[hs.length].position.copy(b); }); }
   }
+}
+
+// ---------- fit the fixed equipment to this body: push each pad out of the body (the skeleton is thin, the body isn't)
+const _inv = new Matrix4(), _v = V(), _q = V();
+function solidsOf(group) { const out = []; group.updateMatrixWorld(true); group.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingBox(); out.push({ o, bb: o.geometry.boundingBox, inv: _inv.clone().copy(o.matrixWorld).invert() }); } }); return out; }
+// for each solid: deepest a body vertex sits inside it, per face (local axes): [-x, +x, -y, +y, -z, +z]
+function penetration(M, solids, step = 3) {
+  const need = solids.map(() => [0, 0, 0, 0, 0, 0]), parts = {}, spread = solids.map(() => ({ n: 0, sum: V(), lo: V(1e9, 1e9, 1e9), hi: V(-1e9, -1e9, -1e9) }));
+  body.updateMatrixWorld(true);
+  for (const [k, m] of Object.entries(M)) {
+    if (!m || !m.isObject3D) continue;
+    m.traverse(o => {
+      if (!o.isMesh) return; const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i += step) {
+        _v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        solids.forEach((sd, si) => {
+          const q = _q.copy(_v).applyMatrix4(sd.inv), bb = sd.bb;
+          if (q.x <= bb.min.x || q.x >= bb.max.x || q.y <= bb.min.y || q.y >= bb.max.y || q.z <= bb.min.z || q.z >= bb.max.z) return;
+          const d = [q.x - bb.min.x, bb.max.x - q.x, q.y - bb.min.y, bb.max.y - q.y, q.z - bb.min.z, bb.max.z - q.z];
+          let f = 0; for (let j = 1; j < 6; j++) if (d[j] < d[f]) f = j;
+          if (d[f] > need[si][f]) need[si][f] = d[f]; if (!(parts[k] >= d[f])) parts[k] = d[f];
+          const sp = spread[si]; sp.n++; sp.sum.add(q); sp.lo.min(q); sp.hi.max(q);
+        });
+      }
+    });
+  }
+  return { need, parts, spread };
+}
+// fit in up to three rounds: each round measures what is still inside and moves / trims a bit more
+function fitProps(st, poses) {
+  st.traverse(o => { if (o.isMesh) { o.position.copy(o.userData.base); o.scale.copy(o.userData.baseScale || o.scale); o.userData.baseScale = o.scale.clone(); } });
+  const total = new Map(); total.scales = new Map();
+  for (let round = 0; round < 3; round++) {
+    const step = fitRound(st, poses, round === 0); if (!step.size && !step.scales.size) break;
+    for (const [o, w] of step) { o.position.add(w); total.set(o, (total.get(o) || V()).add(w)); }
+    for (const [o, [ax, k]] of step.scales) { o.scale[ax] *= k; const t = total.scales.get(o); total.scales.set(o, [ax, (t ? t[1] : 1) * k]); }
+  }
+  st.traverse(o => { if (o.isMesh) { o.position.copy(o.userData.base); o.scale.copy(o.userData.baseScale); } });
+  return total;
+}
+function fitRound(st, poses, trim) {
+  const solids = solidsOf(st).filter(sd => !sd.o.userData.fixed), pads = solids.filter(sd => sd.o.material !== steel && sd.o.material !== chrome);
+  // collect, for each pad, every body point that sits inside it over the whole rep (in the pad's own axes), and which side the body is on
+  const pts = pads.map(() => []), side = pads.map(() => V());
+  for (const ps of poses) {
+    const M = pose(ps.J, ps.front); body.updateMatrixWorld(true);
+    const c = P3(ps.J.pelvis).multiplyScalar(2).add(P3(ps.J.chest)).multiplyScalar(1 / 3);
+    pads.forEach((sd, pi) => {
+      if (sd.o.userData.frontPad) {   // this pad belongs against the front of the hips: the body is on its back side
+        const r = _inv.clone().extractRotation(sd.inv); side[pi].add(P3(ps.front).negate().applyMatrix4(r)); return;
+      }
+      const q = c.clone().applyMatrix4(sd.inv), m = V().addVectors(sd.bb.min, sd.bb.max).multiplyScalar(.5); side[pi].add(q.sub(m));
+    });
+    for (const m of Object.values(M)) {
+      if (!m || !m.isObject3D) continue;
+      m.traverse(o => {
+        if (!o.isMesh) return; const pos = o.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i += 3) {
+          _v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+          pads.forEach((sd, pi) => { const q = _q.copy(_v).applyMatrix4(sd.inv), bb = sd.bb;
+            if (q.x > bb.min.x && q.x < bb.max.x && q.y > bb.min.y && q.y < bb.max.y && q.z > bb.min.z && q.z < bb.max.z) pts[pi].push(q.clone()); });
+        }
+      });
+    }
+  }
+  const off = new Map(), scl = new Map();
+  pads.forEach((sd, pi) => {
+    let P = pts[pi]; if (!P.length) return;
+    const bb = sd.bb, sc = sd.o.getWorldScale(V());
+    const L = (bb.max.x - bb.min.x) * sc.x >= (bb.max.y - bb.min.y) * sc.y ? 'x' : 'y';   // the pad's long direction
+    const len = bb.max[L] - bb.min[L], END = Math.min(.14, len * sc[L] * .3) / sc[L], eps = .006 / sc[L];
+    // 1) trim an end where a limb crosses it (points close to that end), so the pad stops short of the limb
+    let lo = bb.min[L], hi = bb.max[L];
+    const nearLo = trim ? P.filter(q => q[L] - bb.min[L] < END) : [], nearHi = trim ? P.filter(q => bb.max[L] - q[L] < END) : [];
+    if (nearLo.length) { const l = Math.max(...nearLo.map(q => q[L])) + eps; if (l < hi - len * .4) { lo = l; P = P.filter(q => q[L] > lo); } }
+    if (nearHi.length) { const h = Math.min(...nearHi.map(q => q[L])) - eps; if (h > lo + len * .4) { hi = h; P = P.filter(q => q[L] < hi); } }
+    const bbT = { min: bb.min.clone(), max: bb.max.clone() }; bbT.min[L] = lo; bbT.max[L] = hi;
+    // 2) move it away from the body for whatever is still inside: the smallest move, never through the body
+    const need = { '-y': 0, '+y': 0, '-x': 0, '+x': 0 };
+    for (const q of P) { need['-y'] = Math.max(need['-y'], bbT.max.y - q.y); need['+y'] = Math.max(need['+y'], q.y - bbT.min.y); need['-x'] = Math.max(need['-x'], bbT.max.x - q.x); need['+x'] = Math.max(need['+x'], q.x - bbT.min.x); }
+    const sd_ = side[pi], away = ([k]) => (k[0] === '-' ? 1 : -1) * sd_[k[1]] > 0;
+    const best = P.length ? Object.entries(need).filter(away).map(([k, d]) => [k, d * (k[1] === 'x' ? sc.x : sc.y)]).sort((a, b) => a[1] - b[1])[0] : null;
+    const local = V();
+    if (best && best[1] <= .25) local[best[0][1]] = (best[0][0] === '-' ? -1 : 1) * (best[1] + .006) / (best[0][1] === 'x' ? sc.x : sc.y);
+    // trimming: shrink along x and recentre (local units)
+    if (lo !== bb.min[L] || hi !== bb.max[L]) { scl.set(sd.o, [L, (hi - lo) / len]); local[L] += ((lo + hi) / 2 - (bb.min[L] + bb.max[L]) / 2); }
+    if (local.lengthSq() < 1e-8 && !scl.has(sd.o)) return;
+    const w = local.multiply(sc).applyQuaternion(sd.o.getWorldQuaternion(new Quaternion()));
+    off.set(sd.o, w);
+    const pb = new Box3().setFromObject(sd.o);
+    for (const lg of solids) if (lg.o.material === steel || lg.o.material === chrome) { const lb = new Box3().setFromObject(lg.o); if (lb.max.y <= pb.max.y && lb.max.y >= pb.min.y - .06 && lb.max.x > pb.min.x - .02 && lb.min.x < pb.max.x + .02 && !off.has(lg.o)) off.set(lg.o, scl.has(sd.o) ? V(0, w.y, 0) : w.clone()); }
+  });
+  off.scales = scl;
+  return off;
 }
 
 // ---------- camera
@@ -326,7 +454,7 @@ function draw(spec) {
   const { ctx, W, H, dpr } = spec, w = Math.min(MAX, Math.round(W * dpr)), h = Math.min(MAX, Math.round(H * dpr));
   useBody(spec.sex);
   const M = pose(spec.J, spec.front);
-  muscles(spec.muscles, spec.effort, M); props(spec.ex, spec.J, spec.kb || []);
+  props(spec.ex, spec.J, spec.kb || [], spec.fitPoses, spec.sex); const M2 = pose(spec.J, spec.front); muscles(spec.muscles, spec.effort, M2);
   const hx = (spec.J.ankle[0] + spec.J.ankle2[0] + spec.J.pelvis[0] * 2) / 4; shadow.position.x = hx; floor.position.x = hx;
   frame(spec.view, spec.bounds, w / h, spec.time || 0);
   renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h); renderer.setScissorTest(true);
@@ -336,5 +464,21 @@ function draw(spec) {
   return q => { const v = P3(q).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
 }
 
-window.Body3D = { ok: () => init(), draw };
+// test helper: lowest and highest point of each body part, in metres (floor = 0)
+function probe(spec) {
+  if (!init()) return null;
+  useBody(spec.sex); const M = pose(spec.J, spec.front), out = {}, bx = new Box3();
+  body.updateMatrixWorld(true);
+  for (const [k, m] of Object.entries(M)) { if (!m || !m.isObject3D) continue; bx.setFromObject(m, true); out[k] = [+bx.min.y.toFixed(3), +bx.max.y.toFixed(3), +bx.min.x.toFixed(3), +bx.max.x.toFixed(3)]; }
+  return out;
+}
+// test helper: how deep each body part sinks into the fixed equipment (after fitting), in metres
+function probeProps(spec) {
+  if (!init()) return null;
+  useBody(spec.sex); props(spec.ex, spec.J, [], spec.fitPoses, spec.sex);
+  const M = pose(spec.J, spec.front), r = penetration(M, solidsOf(propCache.get(spec.ex.id).st), 3), out = {};
+  for (const [k, d] of Object.entries(r.parts)) out[k] = +d.toFixed(3);
+  return out;
+}
+window.Body3D = { ok: () => init(), draw, probe, probeProps };
 window.dispatchEvent(new Event('body3d-ready'));

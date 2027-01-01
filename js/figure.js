@@ -118,7 +118,10 @@
   };
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
-  function joints3d(P, id) {
+  // which body the 3D figure shows: 'm' or 'f'. Saved choice first, else the sex set on the Goal tab
+  let BODY = 'm';
+  try { const v = JSON.parse(localStorage.getItem('fc:fig') || 'null') || (JSON.parse(localStorage.getItem('fc:fuel') || 'null') || {}).sex; if (v === 'f' || v === 'm') BODY = v; } catch (e) {}
+  function joints3d(P, id, props) {
     const Z = Object.assign({ hip: .1, ank: .13, sh: .19, hand: null, elOut: .03 }, Z3[id] || {}), handZ = Z.hand != null ? Z.hand : .21, J = {};
     const pt = (p, z) => [p[0], p[1], z];
     for (const [s, sg] of [['', 1], ['2', -1]]) {
@@ -126,6 +129,30 @@
       J['sh' + s] = pt(P.sh, Z.sh * sg); J['hand' + s] = pt(P['hand' + s], handZ * sg); J['elbow' + s] = pt(P['elbow' + s], ((Z.sh + handZ) / 2 + Z.elOut) * sg);
     }
     J.neck = pt(P.neck, 0); J.head = pt(P.head, 0); J.pelvis = pt(P.hip, 0); J.chest = pt(P.sh, 0);
+    return floorContact(J, props);
+  }
+  // the 3D body has real thickness, so keep it on top of the floor / mat:
+  // back and head rest on the floor when lying, toes rest on the floor when up on them
+  const FLOOR = { trunk: .13, neck: .1, head: .118, toe: .06, knee: .068, hand: .045, ankle: .078 };
+  function floorContact(J, props) {
+    if ((props || []).some(q => q.t === 'mat')) for (const k in J) J[k][1] += .012;   // stand / lie on top of the mat, not the floor under it
+    const trunkMin = FLOOR.trunk + (BODY === 'f' ? .018 : 0);   // the female body's hips sit a little higher when lying
+    for (const k of ['pelvis', 'chest', 'hip', 'hip2', 'sh', 'sh2']) if (J[k][1] < trunkMin) J[k][1] = trunkMin;
+    for (const k of ['knee', 'knee2']) if (J[k][1] < FLOOR.knee) J[k][1] = FLOOR.knee;
+    for (const k of ['ankle', 'ankle2']) if (J[k][1] < FLOOR.ankle) { const d = FLOOR.ankle - J[k][1]; J[k][1] += d; const t = J['toe' + k.slice(5)]; t[1] += d; }
+    for (const k of ['hand', 'hand2', 'elbow', 'elbow2']) if (J[k][1] < FLOOR.hand) J[k][1] = FLOOR.hand;
+    if (J.neck[1] < FLOOR.neck) J.neck[1] = FLOOR.neck;
+    const headMin = FLOOR.head + (BODY === 'f' ? .012 : 0);   // room for her hair under the head
+    if (J.head[1] < headMin) J.head[1] = headMin;
+    for (const s of ['', '2']) {
+      const an = J['ankle' + s], toe = J['toe' + s];
+      let under = FLOOR.toe;   // what the toes stand on: the floor, or a box/bench top under them
+      for (const q of props || []) if ('x0' in q && (q.t === 'box' || q.t === 'bench') && toe[0] > q.x0 - .02 && toe[0] < q.x1 + .02 && an[1] > q.y) under = Math.max(under, q.y + FLOOR.toe);
+      if (toe[1] < under) {   // swing the foot up around the ankle until the toes sit on it (foot length kept)
+        const len = Math.hypot(toe[0] - an[0], toe[1] - an[1]), dy = Math.max(-len, under - an[1]), dx = Math.sqrt(Math.max(0, len * len - dy * dy));
+        toe[0] = an[0] + Math.sign(toe[0] - an[0] || 1) * dx; toe[1] = an[1] + dy;
+      }
+    }
     return J;
   }
   // front-view moves (jumping jack, lateral raise): build 3D joints from leg spread and arm raise
@@ -141,9 +168,7 @@
     return J;
   }
   const useGL = () => !!(window.Body3D && !window.__FLAT_FIGURE && window.Body3D.ok());
-  // which body the 3D figure shows: 'm' or 'f'. Saved choice first, else the sex set on the Goal tab
-  let BODY = 'm';
-  try { const v = JSON.parse(localStorage.getItem('fc:fig') || 'null') || (JSON.parse(localStorage.getItem('fc:fuel') || 'null') || {}).sex; if (v === 'f' || v === 'm') BODY = v; } catch (e) {}
+
 
   class Figure {
     constructor(canvas, ex, opts = {}) {
@@ -222,12 +247,22 @@
       b[0] -= .12; b[3] += .12; b[4] += .06;
       return (this._b3 = b);
     }
+    // a few poses through the rep, used once to fit the equipment around this body
+    fitPoses() {
+      if (this._fitFor !== BODY) { this._fitFor = BODY; this._fit = []; for (let i = 0; i <= 20; i++) { const { J, fr } = this.pose3(i / 20); this._fit.push({ J, front: fr }); } }
+      return this._fit;
+    }
+    // the 3D joints for a point in the rep (0 = start, 1 = end)
+    pose3(mix) {
+      const r = keyAt(this.ex.keys, mix), front3 = this.ex.view === 'front';
+      const P = front3 ? null : solve(r), J = front3 ? jointsFront(r) : joints3d(P, this.ex.id, this.ex.props);
+      const fr = front3 ? [1, 0, 0] : [Math.cos(rad(r.trunk)), -Math.sin(rad(r.trunk)), 0];
+      return { r, front3, P, J, fr };
+    }
     drawGL(ctx, W, H, dpr, time) {
       const ph = this.o.mix != null ? { mix: this.o.mix, effort: 1 } : phase(this.ex, time, this.o.slow || 1);
       if (this.o.onPhase && ph.dir !== this._dir) { this._dir = ph.dir; this.o.onPhase(ph.dir); }
-      const r = keyAt(this.ex.keys, ph.mix), front3 = this.ex.view === 'front';
-      const P = front3 ? null : solve(r), J = front3 ? jointsFront(r) : joints3d(P, this.ex.id);
-      const fr = front3 ? [1, 0, 0] : [Math.cos(rad(r.trunk)), -Math.sin(rad(r.trunk)), 0];
+      const { r, front3, P, J, fr } = this.pose3(ph.mix);
       const kb = [];
       if (!front3) for (const p of this.ex.props) if (p.t === 'kb') {
         const hn = p.at || 'hand', two = !p.one, h2d = two ? [(P.hand[0] + P.hand2[0]) / 2, (P.hand[1] + P.hand2[1]) / 2] : P[hn];
@@ -239,7 +274,7 @@
       const dt = Math.min(.1, Math.max(0, time - (this._t || time))); this._t = time;
       this._eff = this._eff == null ? target : this._eff + (target - this._eff) * Math.min(1, dt * 5); const glow = this._eff;
       ctx.clearRect(0, 0, W, H);
-      const proj = Body3D.draw({ ctx, W, H, dpr, ex: this.ex, J, front: fr, view, bounds: this.bounds3d(), muscles: this.muscles(), effort: glow, kb, time, sex: BODY });
+      const proj = Body3D.draw({ ctx, W, H, dpr, ex: this.ex, J, front: fr, view, bounds: this.bounds3d(), muscles: this.muscles(), effort: glow, kb, time, sex: BODY, fitPoses: this.fitPoses() });
       if (!proj) return;
       if (this.o.labels && !this.o.view3d && !front3) {
         if (this.o.mix == null && this.ex.props.some(p => ['bar', 'db', 'kb'].includes(p.t))) {
@@ -548,5 +583,16 @@
     if (save) try { localStorage.setItem('fc:fig', JSON.stringify(BODY)); } catch (e) {}
     statics.forEach(f => f.c.isConnected ? requestAnimationFrame(() => f.draw()) : statics.delete(f));
   }
-  window.FormFigure = { animate, stop, solve, MUSCLE, setBody, body: () => BODY };
+  // test helper: where every body part ends up at a point in the rep (used by the floor check)
+  function probe(ex, mix, sex) {
+    if (!useGL() || !Body3D.probe) return null;
+    const keep = BODY; BODY = sex || BODY;
+    try { const f = new Figure(document.createElement('canvas'), ex, {}), { J, fr } = f.pose3(mix); return Body3D.probe({ ex, J, front: fr, sex: BODY }); } finally { BODY = keep; }
+  }
+  function probeProps(ex, mix, sex) {
+    if (!useGL() || !Body3D.probeProps) return null;
+    const keep = BODY; BODY = sex || BODY;
+    try { const f = new Figure(document.createElement('canvas'), ex, {}), { J, fr } = f.pose3(mix); return Body3D.probeProps({ ex, J, front: fr, sex: BODY, fitPoses: f.fitPoses() }); } finally { BODY = keep; }
+  }
+  window.FormFigure = { animate, stop, solve, MUSCLE, setBody, body: () => BODY, probe, probeProps };
 })();
