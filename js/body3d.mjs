@@ -40,13 +40,15 @@ const eyeMat = new MeshStandardMaterial({ color: 0x3a3f47, roughness: .6 });
 
 // ---------- a limb or trunk section along +Y (0..1), elliptical cross-section with front (+X) and back bulges.
 // prof(t) -> [rx, rz, front, back]: radii (m) and extra front / back depth (m)
-function section(prof, rows = 18, cols = 28, phi0 = 0, phi1 = Math.PI * 2, t0 = 0, t1 = 1, grow = 0, mask = null) {
+function section(prof, rows = 18, cols = 28, phi0 = 0, phi1 = Math.PI * 2, t0 = 0, t1 = 1, grow = 0, mask = null, disp = null) {
   const pos = [], idx = [], mA = [], mB = [];
   for (let i = 0; i <= rows; i++) {
     const t = t0 + (t1 - t0) * i / rows, [rx, rz, fr, bk] = prof(t);
     for (let j = 0; j <= cols; j++) {
       const ph = phi0 + (phi1 - phi0) * j / cols, c = Math.cos(ph), s = Math.sin(ph);
-      pos.push(c > 0 ? c * (rx + grow) + fr * c * c : c * (rx + grow) - bk * c * c, t, s * (rz + grow));
+      let px = c > 0 ? c * (rx + grow) + fr * c * c : c * (rx + grow) - bk * c * c, pz = s * (rz + grow);
+      if (disp) { const r0 = Math.hypot(px, pz) || 1e-6, k = 1 + disp(t, ph) / r0; px *= k; pz *= k; }
+      pos.push(px, t, pz);
       if (mask) { const w = mask(t, ph); mA.push(w[0] || 0, w[1] || 0, w[2] || 0, w[3] || 0); mB.push(w[4] || 0, w[5] || 0, w[6] || 0, w[7] || 0); }
     }
   }
@@ -69,8 +71,9 @@ const PROF = {
   fore: t => [lerp(.04, .026, t) + .006 * bump(t, .22, .3), lerp(.042, .03, t), 0, .004 * bump(t, .25)],
   neck: t => [.045, .05, 0, 0],
   // torso from the hip centre (t=0) to the shoulder centre (t=1): depth (x) and width (z, to each side)
-  torso: t => [lerp(.1, .095, t) - .012 * bump(t, .42, .2) + .012 * bump(t, .82, .22), lerp(.16, .19, t) - .028 * bump(t, .42, .22) + .02 * bump(t, .9, .15),
-    .026 * bump(t, .8, .22) + .006 * bump(t, .28, .16), .04 * bump(t, .02, .16) + .018 * bump(t, .74, .26)],
+  torso: t => { const close = t < -.02 ? Math.sqrt(Math.max(0, 1 - ((t + .02) / .2) ** 2)) : t > 1 ? Math.sqrt(Math.max(0, 1 - ((t - 1) / .11) ** 2)) * .75 + .25 * (t < 1.11) : 1;
+    return [(lerp(.1, .095, Math.max(0, t)) - .012 * bump(t, .42, .2) + .012 * bump(t, .82, .22)) * close, (lerp(.16, .19, Math.max(0, t)) - .028 * bump(t, .42, .22) + .02 * bump(t, .9, .15)) * close,
+      (.026 * bump(t, .8, .22) + .006 * bump(t, .28, .16)) * close, (.018 * bump(t, .74, .26)) * close]; },
 };
 // where each muscle sits on each part: channel -> [muscle, t0, t1, angle centre (0 front, PI back, +-PI/2 sides), half width]
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -81,9 +84,36 @@ const CH = {
   upper: [['biceps', .14, .92, .2, 1.75], ['triceps', .08, .9, Math.PI - .2, 1.8], ['delts', -.1, .24, 0, 3.2]],
   fore: [['forearms', 0, .78, 0, 3.2]],
   torso: [['chest', .62, .96, 0, 1.55], ['abs', .08, .64, 0, 1.0], ['obliques', .14, .64, Math.PI / 2, 1.0, 2], ['lats', .34, .84, Math.PI, 2.2],
-    ['upperback', .66, 1.02, Math.PI, 1.5], ['lowerback', 0, .44, Math.PI, 1.0], ['glutes', -.1, .2, Math.PI, 1.8], ['serratus', .5, .78, Math.PI / 2, .7, 2]],
+    ['upperback', .66, 1.02, Math.PI, 1.5], ['lowerback', 0, .44, Math.PI, 1.0], ['glutes', -.2, .16, Math.PI, 1.6], ['serratus', .5, .78, Math.PI / 2, .7, 2]],
   neck: [['traps', -.2, 1.1, Math.PI, 2.0]],
 };
+// ---------- muscle shapes sculpted into the surface: gaussian bellies and grooves
+const G2 = (t, ph, tc, pc, st, sp) => Math.exp(-(((t - tc) / st) ** 2) - ((angd(ph, pc) / sp) ** 2));
+function reliefFn(part, inner = 1) {
+  const I = inner * Math.PI / 2, O = -I;   // angle of the inner / outer side of a limb
+  if (part === 'torso') return (t, ph) => {
+    let d = 0;
+    for (const sd of [-1, 1]) {
+      d += .02 * G2(t, ph, .8, .5 * sd, .085, .42);                     // pecs
+      for (const tc of [.24, .35, .46]) d += .0075 * G2(t, ph, tc, .17 * sd, .045, .1);   // ab blocks
+      d += .009 * G2(t, ph, .3, 1.2 * sd, .12, .32);                     // obliques
+      d += .018 * G2(t, ph, .66, 2.1 * sd, .13, .34);                    // lats (the V)
+      d += .011 * G2(t, ph, .26, Math.PI + .17 * sd, .16, .09);          // spinal erectors
+      d += .024 * G2(t, ph, -.03, Math.PI + .5 * sd, .14, .6) * (t < -.02 ? Math.sqrt(Math.max(0, 1 - ((t + .02) / .2) ** 2)) : 1);   // glutes, low and rounding into the thigh
+    }
+    d -= .006 * G2(t, ph, .45, 0, .2, .06) + .005 * G2(t, ph, .82, 0, .1, .07);   // midline of the abs, sternum
+    d -= .006 * G2(t, ph, .5, Math.PI, .3, .07);                         // spine groove
+    d += .012 * G2(t, ph, .97, Math.PI, .06, .7);                        // traps
+    return d;
+  };
+  if (part === 'thigh') return (t, ph) => .014 * G2(t, ph, .06, Math.PI, .12, .9) + .01 * G2(t, ph, .48, 0, .3, .35) + .014 * G2(t, ph, .45, O * .62, .28, .42) + .016 * G2(t, ph, .8, I * .5, .1, .34)
+    + .012 * G2(t, ph, .45, Math.PI + O * .25, .28, .34) + .01 * G2(t, ph, .45, Math.PI + I * .25, .28, .3) + .01 * G2(t, ph, .28, I * 1.05, .18, .4)
+    - .004 * G2(t, ph, .5, Math.PI, .3, .06);
+  if (part === 'shin') return (t, ph) => .02 * G2(t, ph, .3, Math.PI + I * .4, .13, .32) + .017 * G2(t, ph, .26, Math.PI + O * .38, .13, .3) + .005 * G2(t, ph, .38, O * .25, .25, .22);
+  if (part === 'upper') return (t, ph) => .013 * G2(t, ph, .6, 0, .2, .48) + .012 * G2(t, ph, .42, Math.PI + .35, .22, .34) + .011 * G2(t, ph, .4, Math.PI - .35, .22, .34) + .01 * G2(t, ph, .06, 0, .12, 3);
+  if (part === 'fore') return (t, ph) => .009 * G2(t, ph, .2, .6, .16, .5) + .006 * G2(t, ph, .25, -1.2, .2, .5);
+  return null;
+}
 function maskFn(part) {
   const chs = CH[part]; if (!chs) return null;
   return (t, ph) => chs.map(([, t0, t1, c, hw, mirror]) => {
@@ -108,9 +138,9 @@ function buildBody() {
   const g = new Group(), M = {};
   const part = (name, geo, mat) => { const m = new Mesh(geo, mat); g.add(m); M[name] = m; return m; };
   for (const s of ['', '2']) {
-    const mat = s ? skinFar : skin, G = () => glowSkin(mat);
-    part('thigh' + s, section(PROF.thigh, 20, 32, 0, Math.PI * 2, 0, 1, 0, maskFn('thigh')), G()); part('shin' + s, section(PROF.shin, 18, 28, 0, Math.PI * 2, 0, 1, 0, maskFn('shin')), G());
-    part('upper' + s, section(PROF.upper, 18, 28, 0, Math.PI * 2, 0, 1, 0, maskFn('upper')), G()); part('fore' + s, section(PROF.fore, 16, 26, 0, Math.PI * 2, 0, 1, 0, maskFn('fore')), G());
+    const mat = s ? skinFar : skin, G = () => glowSkin(mat), inn = s ? -1 : 1;
+    part('thigh' + s, section(PROF.thigh, 36, 44, 0, Math.PI * 2, 0, 1, 0, maskFn('thigh'), reliefFn('thigh', inn)), G()); part('shin' + s, section(PROF.shin, 30, 36, 0, Math.PI * 2, 0, 1, 0, maskFn('shin'), reliefFn('shin', inn)), G());
+    part('upper' + s, section(PROF.upper, 30, 36, 0, Math.PI * 2, 0, 1, 0, maskFn('upper'), reliefFn('upper', inn)), G()); part('fore' + s, section(PROF.fore, 22, 30, 0, Math.PI * 2, 0, 1, 0, maskFn('fore'), reliefFn('fore', inn)), G());
     part('knee' + s, new SphereGeometry(.054, 20, 14), mat); part('ankleB' + s, new SphereGeometry(.036, 16, 12), mat);
     part('elbow' + s, new SphereGeometry(.04, 18, 12), mat); part('wrist' + s, new SphereGeometry(.028, 14, 10), mat);
     { const dg = new SphereGeometry(.062, 24, 18), n = dg.attributes.position.count; dg.setAttribute('mA', new Float32BufferAttribute(new Array(n * 4).fill(0).map((_, i) => i % 4 === 0 ? 1 : 0), 4)); dg.setAttribute('mB', new Float32BufferAttribute(new Array(n * 4).fill(0), 4)); part('delt' + s, dg, G()); } part('hipB' + s, new SphereGeometry(.08, 22, 16), mat);
@@ -122,8 +152,7 @@ function buildBody() {
     const heel = new Mesh(new SphereGeometry(.036, 14, 10), mat); heel.position.set(0, -.005, 0); foot.add(heel);
     g.add(foot); M['foot' + s] = foot;
   }
-  part('torso', section(PROF.torso, 30, 44, 0, Math.PI * 2, 0, 1, 0, maskFn('torso')), glowSkin(skin)); part('neck', section(PROF.neck, 8, 20, 0, Math.PI * 2, 0, 1, 0, maskFn('neck')), glowSkin(skin));
-  part('chestTop', new SphereGeometry(1, 28, 16), skin); M.chestTop.scale.set(.1, .07, .2);
+  part('torso', section(PROF.torso, 70, 72, 0, Math.PI * 2, -.22, 1.1, 0, maskFn('torso'), reliefFn('torso')), glowSkin(skin)); part('neck', section(PROF.neck, 8, 20, 0, Math.PI * 2, 0, 1, 0, maskFn('neck')), glowSkin(skin));
   const head = new Group(); const skull = new Mesh(new SphereGeometry(1, 32, 24), skin); skull.scale.set(.1, .118, .09); head.add(skull);
   const jaw = new Mesh(new SphereGeometry(1, 24, 16), skin); jaw.scale.set(.075, .06, .066); jaw.position.set(.03, -.065, 0); head.add(jaw);
   const nose = new Mesh(new SphereGeometry(1, 12, 8), skin); nose.scale.set(.018, .026, .014); nose.position.set(.098, -.012, 0); head.add(nose);
@@ -209,8 +238,6 @@ function pose(J, front) {
   }
   const pel = P3(J.pelvis), ch = P3(J.chest), nk = P3(J.neck), hd = P3(J.head);
   place(M.torso, pel, ch, f); place(M.neck, ch.clone().addScaledVector(tmp.subVectors(ch, pel).normalize(), -.02), nk, f);
-  M.chestTop.position.copy(ch).addScaledVector(tmp.subVectors(ch, pel).normalize(), -.01); place(M.chestTop, M.chestTop.position.clone(), M.chestTop.position.clone().add(tmp.subVectors(ch, pel).normalize()), f, false);
-  M.chestTop.scale.set(.1, .075, .2);
   const up = tmp.subVectors(hd, nk).normalize().clone(); place(M.head, hd.clone().addScaledVector(up, -.02), hd.clone().add(up), f, false);
   return M;
 }
