@@ -45,9 +45,13 @@ const WK = (() => {
   const i0 = Math.max(0, Math.min(list.length - 1, +WQ.get('i') || 0)), s0 = Math.max(1, Math.min(list[i0].sets, +WQ.get('s') || 1));
   return list.length ? { list, i0, s0, day: WQ.get('day'), date, i: i0, set: s0, results: [], t0: 0, restEnd: 0, tick: 0 } : null;
 })();
-let EXD = null; fetch('../data/exercises.json').then(r => r.json()).then(d => { EXD = {}; for (const x of d.exercises) EXD[x.id] = x; }).catch(() => {});
-const MET_HEAVY = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'hip-thrust']), MET_CORE = new Set(['plank', 'crunch', 'leg-raise', 'dead-bug', 'back-ext', 'glute-bridge']), MET_CARDIO = new Set(['mountain-climber', 'jumping-jack', 'kb-swing']), MET_BWHARD = new Set(['pullup', 'chinup', 'dips']);
-const metOf = id => MET_HEAVY.has(id) ? 5 : MET_CARDIO.has(id) ? 7.5 : MET_CORE.has(id) ? 2.8 : MET_BWHARD.has(id) ? 3.5 : (EXD && EXD[id] && EXD[id].eq === 'Bodyweight') ? 3 : 3.5;
+let EXD = null; fetch('../data/exercises.json').then(r => r.json()).then(d => { EXD = {}; for (const x of d.exercises) EXD[x.id] = x; if (running && opt.ex) showPip(opt.ex); }).catch(() => {});
+document.addEventListener('click', e => { const b = e.target.closest('#pip'); if (b) b.classList.toggle('big'); });
+const MET_HEAVY = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'hip-thrust', 'kb-deadlift', 'kb-sumo-deadlift', 'kb-suitcase-deadlift', 'kb-goblet-squat', 'kb-front-squat', 'kb-good-morning']),
+  MET_CORE = new Set(['plank', 'crunch', 'leg-raise', 'dead-bug', 'back-ext', 'glute-bridge', 'kb-situp', 'kb-dead-bug', 'kb-glute-bridge', 'kb-side-bend']),
+  MET_CARDIO = new Set(['mountain-climber', 'jumping-jack', 'kb-clean', 'kb-high-pull', 'kb-push-press', 'kb-clean-press', 'kb-thruster', 'kb-figure-8']),
+  MET_SWING = new Set(['kb-swing', 'kb-swing-1arm', 'kb-american-swing', 'kb-snatch']), MET_BWHARD = new Set(['pullup', 'chinup', 'dips']);
+const metOf = id => MET_SWING.has(id) ? 9.8 : MET_HEAVY.has(id) ? 5 : MET_CARDIO.has(id) ? 7.5 : MET_CORE.has(id) ? 2.8 : MET_BWHARD.has(id) ? 3.5 : (EXD && EXD[id] && EXD[id].eq === 'Bodyweight') ? 3 : 3.5;
 const KG = (() => { const q = +WQ.get('kg'); if (q > 25 && q < 300) return q; try { const f = JSON.parse(localStorage.getItem('fc:fuel') || '{}'); if (f.kg > 25 && f.kg < 300) return +f.kg; } catch (e) {} return 0; })();
 const SPEEDS = [['0.5×', 3.2], ['1×', 1.6], ['1.5×', 1.07]];
 const spd = () => { try { const v = +localStorage.getItem('fc:speed'); return SPEEDS[v] ? v : 1; } catch (e) { return 1; } };
@@ -63,6 +67,18 @@ function restDemo(id) {
 }
 const BIGL = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'bench-press', 'ohp', 'leg-press', 'bent-row', 'pullup', 'chinup', 'hip-thrust', 'incline-press', 'db-bench', 'db-press', 'goblet-squat', 'split-squat', 'dips', 'lat-pulldown', 'cable-row']);
 const wkCur = () => WK.list[WK.i];
+// small demo of the exercise in a corner during the set (tap to make it bigger)
+let pipId = null;
+function showPip(id) {
+  const box = $('#pip'); if (!box) return;
+  const d = EXD && EXD[id]; if (!d || !window.FormFigure) { box.hidden = true; return; }
+  box.hidden = false; if (pipId === id) return; pipId = id;
+  const c = box.querySelector('canvas'); try { FormFigure.stop(c); } catch (e) {}
+  box.querySelector('span').textContent = d.name;
+  requestAnimationFrame(() => FormFigure.animate(c, d, { slow: 1.6, labels: false, big: true }));
+}
+function hidePip() { const box = $('#pip'); if (!box) return; box.hidden = true; try { FormFigure.stop(box.querySelector('canvas')); } catch (e) {} pipId = null; }
+window.__pip = { showPip, hidePip };
 function wkHud() {
   if (!WK) return; const c = wkCur(), ex = E.EX[c.id];
   let el = $('#wkInfo'); if (!el) { el = document.createElement('div'); el.id = 'wkInfo'; el.className = 'wkinfo'; $('.hud').append(el); }
@@ -72,7 +88,7 @@ async function countdownGo() {
   const C = $('#count'); C.classList.add('on');
   for (const n of ['3', '2', '1']) { C.textContent = n; speak(n, 2); await new Promise(r => setTimeout(r, 900)); if (!running) return false; }
   C.textContent = 'Go'; speak(E.EX[opt.ex].hold ? 'Hold' : 'Go', 2); setTimeout(() => C.classList.remove('on'), 500);
-  session = E.createSession(opt.ex); lastOut = null; $('#last').hidden = true; $('#repN').textContent = '0'; armed = true; wkHud();
+  session = E.createSession(opt.ex); lastOut = null; $('#last').hidden = true; $('#repN').textContent = '0'; armed = true; wkHud(); showPip(opt.ex);
   return true;
 }
 function wkSetDone(manual) {
@@ -194,7 +210,7 @@ async function startCamera() {
   video.srcObject = stream; await video.play();
   if (!video.videoWidth) await new Promise(r => video.onloadedmetadata = r);
 }
-function stopCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+function stopCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; hidePip(); }
 
 // ---- live loop
 let recExt = 'webm', armed = false, session = null, running = false, raf = 0, lastVT = -1, cueTimer = 0, wake = null, rec = null, recParts = [], recURL = null, startedAt = 0, lastOut = null, flash = null;
@@ -317,7 +333,7 @@ async function startSet() {
   try { await loadTracker(opt.acc); }
   catch (e) { stopCamera(); return loadFail("Couldn't load the body tracker", 'Check your internet connection and try again. If it keeps failing, try Chrome.'); }
   load.classList.remove('on');
-  session = E.createSession(opt.ex); lastOut = null; $('#last').hidden = true; $('#repN').textContent = '0';
+  session = E.createSession(opt.ex); lastOut = null; $('#last').hidden = true; $('#repN').textContent = '0'; showPip(opt.ex);
   armed = false; running = true; raf = requestAnimationFrame(frame);
   const C = $('#count'); C.classList.add('on');
   for (const n of ['3', '2', '1']) { C.textContent = n; speak(n, 2); await new Promise(r => setTimeout(r, 900)); if (!running) return; }

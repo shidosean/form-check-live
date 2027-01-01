@@ -65,9 +65,25 @@
   }
   // pose at mix 0..1 through 2 or more keyframes, in order
   function keyAt(keys, mix) {
-    if (keys.length <= 2) return lerpObj(keys[0], keys[1], mix);
+    if (keys.length <= 2) return lerpKey(keys[0], keys[1], mix);
     const x = Math.max(0, Math.min(1, mix)) * (keys.length - 1), i = Math.min(keys.length - 2, Math.floor(x));
-    return lerpObj(keys[i], keys[i + 1], x - i);
+    return lerpKey(keys[i], keys[i + 1], x - i);
+  }
+  // Blend two poses. A hand that really moves swings in an arc round the shoulder (angle and reach are blended),
+  // the way an arm moves, instead of cutting a straight line past the body. A hand that stays put (on a bar, the
+  // floor) keeps a straight blend so it does not drift.
+  const shOf = k => add(k.hip, mul(upDir(k.trunk), L.trunk));
+  function lerpKey(a, b, t) {
+    const o = lerpObj(a, b, t);
+    for (const h of ['hand', 'hand2']) {
+      const A = a[h], B = b[h]; if (!Array.isArray(A) || !Array.isArray(B)) continue;
+      if (Math.hypot(B[0] - A[0], B[1] - A[1]) < .08) continue;
+      const s0 = shOf(a), s1 = shOf(b), st = shOf(o), r0 = sub(A, s0), r1 = sub(B, s1);
+      let a0 = Math.atan2(r0[1], r0[0]), a1 = Math.atan2(r1[1], r1[0]); while (a1 - a0 > Math.PI) a1 -= 2 * Math.PI; while (a0 - a1 > Math.PI) a1 += 2 * Math.PI;
+      const ang = a0 + (a1 - a0) * t, len = Math.hypot(...r0) + (Math.hypot(...r1) - Math.hypot(...r0)) * t;
+      o[h] = add(st, [Math.cos(ang) * len, Math.sin(ang) * len]);
+    }
+    return o;
   }
   // where the bell sits: hanging under the hand, resting on the back of the forearm when the forearm points up
   // (rack, overhead), above the hand when held bottoms-up or upside down
@@ -126,6 +142,16 @@
   // elbow where the upper and lower arm meet, as close as possible to "below the hand, out and slightly forward".
   const PRESS3D = { 'kb-press': [.45, .8], 'kb-bottoms-up-press': [.45, .8], 'kb-half-kneeling-press': [.45, .8], 'kb-push-press': [.45, .8], 'kb-clean-press': [.45, .8],
     'kb-thruster': [.45, .8], 'db-press': [.2, 1], 'shoulder-press-m': [.2, 1], 'kb-waiter-walk': [.3, .6] };
+  // bar on the upper back: elbows point down and a little back, under the bar (not up by the ears)
+  const BACKBAR = new Set(['squat']);
+  function backBarArm(J, s, fr) {
+    const sh = J['sh' + s], hd = J['hand' + s], sg = Math.sign(sh[2]) || 1, U = L.upper, F = L.fore, ax = hd.map((v, i) => v - sh[i]), d = Math.hypot(...ax);
+    if (d < 1e-4 || d >= U + F - 1e-4) return;
+    const n = ax.map(v => v / d), a = (U * U - F * F + d * d) / (2 * d), h = Math.sqrt(Math.max(0, U * U - a * a)), c = sh.map((v, i) => v + n[i] * a);
+    const f = [fr[0], fr[1], 0], pref = [-f[0] * .45, -1 - f[1] * .45, sg * .35], dp = pref[0] * n[0] + pref[1] * n[1] + pref[2] * n[2];
+    const pp = pref.map((v, i) => v - dp * n[i]), pl = Math.hypot(...pp); if (pl < 1e-6) return;
+    J['elbow' + s] = c.map((v, i) => v + h * pp[i] / pl);
+  }
   function pressArm(J, s, [fwd, out]) {
     const sh = J['sh' + s], hd = J['hand' + s], sg = Math.sign(sh[2]) || 1, U = L.upper, F = L.fore;
     const ax = hd.map((v, i) => v - sh[i]), d = Math.hypot(...ax); if (d < 1e-4) return;
@@ -136,8 +162,25 @@
     const pp = pref.map((v, i) => v - dp * n[i]), pl = Math.hypot(...pp); if (pl < 1e-6) return;
     J['elbow' + s] = c.map((v, i) => v + h * pp[i] / pl);
   }
+  // The rack in 3D: hand in front of the chest near the middle, just under collarbone height, wrist straight; elbow tucked
+  // down against the ribs; the bell resting on the outside of the forearm against the upper arm and chest.
+  // w (0..1) blends it in as the bell arrives. Returns where the bell sits.
+  function rackArm(J, fr, w) {
+    const sh = J.sh, sg = Math.sign(sh[2]) || 1, up = norm3(sub3(J.neck, J.pelvis)), f = norm3([fr[0], fr[1], 0]), out = [0, 0, sg];
+    const H = add3(sh, add3(mul3(f, .15 + (BODY === 'f' ? .02 : 0)), add3(mul3(up, -.05), [0, 0, -sg * (Math.abs(sh[2]) - .08)])));
+    // sideways the hand leaves the middle early, so a press goes up beside the head rather than in front of the face
+    const wz = w * w * w; J.hand = J.hand.map((v, i) => v + (H[i] - v) * (i === 2 ? wz : w));
+    const U = L.upper, F = L.fore, ax = sub3(J.hand, sh), d = Math.hypot(...ax);
+    if (d < U + F - 1e-4 && d > 1e-4) {
+      const n = ax.map(v => v / d), a = (U * U - F * F + d * d) / (2 * d), h = Math.sqrt(Math.max(0, U * U - a * a)), c = sh.map((v, i) => v + n[i] * a);
+      const pref = add3(mul3(up, -1), add3(mul3(f, .25), mul3(out, .15))), dp = pref[0] * n[0] + pref[1] * n[1] + pref[2] * n[2], pp = pref.map((v, i) => v - dp * n[i]), pl = Math.hypot(...pp);
+      if (pl > 1e-6) { const E = c.map((v, i) => v + h * pp[i] / pl); J.elbow = J.elbow.map((v, i) => v + (E[i] - v) * w); }
+    }
+    return { w, bell: add3(J.hand, add3(mul3(out, .085), add3(mul3(up, -.035), mul3(f, -.025)))) };
+  }
+  const sub3 = (a, b) => a.map((v, i) => v - b[i]), add3 = (a, b) => a.map((v, i) => v + b[i]), mul3 = (a, k) => a.map(v => v * k), norm3 = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
   // kept weight fixes (see Figure.weightFixes): memory + this device, versioned so a body change recalculates
-  const WF_N = 10, WF_VER = 'wf11', WF = new Map();
+  const WF_N = 10, WF_VER = 'wf15', WF = new Map();
   const wfGet = key => { if (WF.has(key)) return WF.get(key); try { const v = JSON.parse(localStorage.getItem('fc:' + WF_VER + ':' + key) || 'null'); if (Array.isArray(v) && v.length === WF_N + 1) { WF.set(key, v); return v; } } catch (e) {} return null; };
   const wfPut = (key, v) => { WF.set(key, v); try { localStorage.setItem('fc:' + WF_VER + ':' + key, JSON.stringify(v)); } catch (e) {} };
   // which body the 3D figure shows: 'm' or 'f'. Saved choice first, else the sex set on the Goal tab
@@ -319,7 +362,9 @@
     // poses without it use the exercise's normal width, so it blends smoothly
     keys3() {
       if (!this._k3) { const ks = this.ex.keys, def = (Z3[this.ex.id] || {}).hand != null ? Z3[this.ex.id].hand : .21;
-        this._k3 = ks.some(k => k.hz != null) ? ks.map(k => k.hz != null ? k : { ...k, hz: def }) : ks; }
+        let k3 = ks.some(k => k.hz != null) ? ks.map(k => k.hz != null ? k : { ...k, hz: def }) : ks;
+        if (k3.some(k => k.rack)) k3 = k3.map(k => k.rack ? k : { ...k, rack: 0 });
+        this._k3 = k3; }
       return this._k3;
     }
     rawPose3(mix) {
@@ -328,10 +373,12 @@
       if (!front3 && r.hz != null) { const sg = Math.sign(J.hand[2]) || 1, oz = J.hand[2]; J.hand[2] = sg * r.hz; J.elbow[2] += (J.hand[2] - oz) * .5; }
       if (!front3 && PRESS3D[this.ex.id]) for (const s of ['', '2']) if (J['hand' + s]) pressArm(J, s, PRESS3D[this.ex.id]);
       const fr = front3 ? [1, 0, 0] : [Math.cos(rad(r.trunk)), -Math.sin(rad(r.trunk)), 0];
-      return { r, front3, P, J, fr };
+      if (!front3 && BACKBAR.has(this.ex.id)) for (const s of ['', '2']) backBarArm(J, s, fr);
+      const rack = !front3 && r.rack > 0 ? rackArm(J, fr, r.rack) : null;
+      return { r, front3, P, J, fr, rack };
     }
     // bells, bars and dumbbells in 3D: between both hands or hanging from one (shifted with the hands)
-    kbList(P, J, front3, sh) {
+    kbList(P, J, front3, sh, rack) {
       const kb = [], add3 = (a, d) => d ? [a[0] + d[0], a[1] + d[1], a[2] + d[2]] : a;
       for (const p of this.ex.props) if (p.t === 'kb') {
         const two = !p.one, hn = p.at || 'hand', d = sh && (two ? (sh.hand && sh.hand2 ? sh.hand.map((v, i) => (v + sh.hand2[i]) / 2) : sh.hand || sh.hand2) : sh[hn]);
@@ -340,6 +387,11 @@
           const hd = J[hn], el = J[hn === 'hand2' ? 'elbow2' : 'elbow'], u = hd.map((v, i) => v - el[i]), ul = Math.hypot(...u) || 1, un = u.map(v => v / ul);
           if (un[1] > .45) { const w = Math.min(1, (un[1] - .45) / .35), hang = [hd[0], hd[1] - .1, hd[2]], rest = [hd[0] - un[0] * .04 - .075, hd[1] - un[1] * .04, hd[2] - un[2] * .04];
             kb.push({ p, c: hang.map((v, i) => v + (rest[i] - v) * w), h: hd.slice() }); continue; }
+        }
+        if (rack && !two && hn === 'hand' && !p.bu) {
+          const h2 = P.hand, e2 = P.elbow, k0 = kbAt(h2, e2, p), d0 = sh && sh.hand, base = [k0.c[0] + (d0 ? d0[0] : 0), k0.c[1] + (d0 ? d0[1] : 0), J.hand[2]];
+          const b = rack.bell.map((v, i) => v + (d0 ? d0[i] : 0));
+          kb.push({ p, c: base.map((v, i) => v + (b[i] - v) * rack.w), h: J.hand.slice(), rack: rack.w }); continue;
         }
         const h2d = two ? [(P.hand[0] + P.hand2[0]) / 2, (P.hand[1] + P.hand2[1]) / 2] : P[hn];
         const e2d = two ? [(P.elbow[0] + P.elbow2[0]) / 2, (P.elbow[1] + P.elbow2[1]) / 2] : P[hn === 'hand2' ? 'elbow2' : 'elbow'], k = kbAt(h2d, e2d, p);
@@ -353,11 +405,11 @@
     // of points per frame so nothing stutters; thumbnails only use results already worked out.
     hasWeights() { return this.ex.props.some(p => p.t === 'bar' || p.t === 'db' || p.t === 'kb'); }
     wfSample(i) {
-      const { P, J, fr, front3 } = this.rawPose3(i / WF_N), tot = {};
+      const { P, J, fr, front3, rack } = this.rawPose3(i / WF_N), tot = {};
       for (let pass = 0; pass < 4; pass++) {   // the arms follow the hands a little, so check the moved pose again and add any extra shift
         const Jp = JSON.parse(JSON.stringify(J));
         for (const [h, d] of Object.entries(tot)) { Jp[h] = Jp[h].map((v, k) => v + d[k]); const e = h === 'hand' ? 'elbow' : 'elbow2'; Jp[e] = Jp[e].map((v, k) => v + d[k] * .5); }
-        const f = Body3D.weightFix({ ex: this.ex, J: Jp, front: fr, kb: this.kbList(P, Jp, front3, Object.keys(tot).length ? tot : null), sex: BODY }) || {};
+        const f = Body3D.weightFix({ ex: this.ex, J: Jp, front: fr, kb: this.kbList(P, Jp, front3, Object.keys(tot).length ? tot : null, rack), sex: BODY }) || {};
         if (!Object.keys(f).length) break;
         for (const [h, d] of Object.entries(f)) tot[h] = (tot[h] || [0, 0, 0]).map((v, k) => +(v + d[k]).toFixed(4));
       }
@@ -387,8 +439,8 @@
     drawGL(ctx, W, H, dpr, time) {
       const ph = this.o.mix != null ? { mix: this.o.mix, effort: 1 } : phase(this.ex, time, this.o.slow || 1);
       if (this.o.onPhase && ph.dir !== this._dir) { this._dir = ph.dir; this.o.onPhase(ph.dir); }
-      const { r, front3, P, J, fr, sh } = this.pose3(ph.mix);
-      const kb = this.kbList(P, J, front3, sh);
+      const { r, front3, P, J, fr, sh, rack } = this.pose3(ph.mix);
+      const kb = this.kbList(P, J, front3, sh, rack);
       const view = this.o.view3d ? '34' : front3 ? 'front' : 'side', target = this.o.glow !== false ? ph.effort : 0;
       // glow eases between phases instead of switching (smooth, no popping)
       const dt = Math.min(.1, Math.max(0, time - (this._t || time))); this._t = time;
@@ -698,7 +750,7 @@
   function probeWeights(ex, mix, sex) {
     if (!useGL() || !Body3D.probeWeights) return null;
     const keep = BODY; BODY = sex || BODY;
-    try { const f = new Figure(document.createElement('canvas'), ex, {}), { P, J, fr, front3, sh } = f.pose3(mix, true); return Body3D.probeWeights({ ex, J, front: fr, kb: f.kbList(P, J, front3, sh), sex: BODY }); } finally { BODY = keep; }
+    try { const f = new Figure(document.createElement('canvas'), ex, {}), { P, J, fr, front3, sh, rack } = f.pose3(mix, true); return Body3D.probeWeights({ ex, J, front: fr, kb: f.kbList(P, J, front3, sh, rack), sex: BODY }); } finally { BODY = keep; }
   }
   function probeProps(ex, mix, sex) {
     if (!useGL() || !Body3D.probeProps) return null;

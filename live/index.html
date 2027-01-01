@@ -56,7 +56,9 @@ button,select{font:inherit;color:inherit}button{cursor:pointer}
 .reps b{display:block;font-family:"Barlow Condensed";font-size:64px;line-height:.95;font-variant-numeric:tabular-nums}
 .reps span{font-size:12px;font-weight:600;color:#C9CED6}
 .last{margin-top:8px;display:inline-flex;align-items:center;gap:6px;background:rgba(12,14,17,.72);border-radius:99px;padding:6px 12px;font-size:14px;font-weight:700}
-.last i{width:10px;height:10px;border-radius:50%}
+.last i{width:10px;height:10px;border-radius:50%}.last[hidden]{display:none}
+.pip{position:absolute;left:max(12px,env(safe-area-inset-left));top:36%;width:min(32vw,140px);aspect-ratio:4/5;padding:0;border:1px solid rgba(255,255,255,.18);border-radius:16px;overflow:hidden;background:rgba(12,14,17,.6);backdrop-filter:blur(6px);pointer-events:auto;transition:width .25s ease;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.pip.big{width:min(58vw,250px)}.pip[hidden]{display:none}.pip canvas{width:100%;height:calc(100% - 22px);display:block}.pip span{display:block;height:22px;line-height:22px;font-size:11px;font-weight:700;color:#fff;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px;background:rgba(0,0,0,.35)}
 .tools{margin-left:auto;display:flex;flex-direction:column;gap:8px}
 .tb{width:48px;height:48px;border-radius:50%;border:0;background:rgba(12,14,17,.72);display:grid;place-items:center;color:#fff}
 .tb svg{width:22px;height:22px}.tb[aria-pressed=false]{opacity:.55}
@@ -140,6 +142,7 @@ button,select{font:inherit;color:inherit}button{cursor:pointer}
     </div>
     <div class="status" id="status"><i></i>Tracking</div>
     <div class="meter" id="meter" aria-hidden="true"><i></i><b></b></div>
+    <button class="pip" id="pip" hidden aria-label="Exercise demo, tap to make it bigger"><canvas></canvas><span></span></button>
     <div class="cue" id="cue"><span></span></div>
     <div class="bottom"><button class="stop" id="stop"><i></i>End set</button></div>
   </div>
@@ -150,8 +153,8 @@ button,select{font:inherit;color:inherit}button{cursor:pointer}
 <section id="sum" aria-label="Set summary"><div class="wrap" id="sumIn"></div></section>
 
 <script src="js/engine.js?v=14"></script>
-<script type="module" src="../js/body3d.mjs?v=6"></script>
-<script src="../js/figure.js?v=13"></script>
-<script type="module" src="js/app.js?v=14"></script>
+<script type="module" src="../js/body3d.mjs?v=7"></script>
+<script src="../js/figure.js?v=14"></script>
+<script type="module" src="js/app.js?v=15"></script>
 </body>
 </html>

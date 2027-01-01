@@ -364,6 +364,7 @@ function weightShapes(ex, J, kb, front) {
     if (p.t === 'kb') { const k = kb.filter(q => q.p === p)[0] || kb[kbi]; kbi++; if (!k) continue; const at = p.at || 'hand';
       const hands = p.one ? [at] : ['hand', 'hand2'], skip = new Set(GRIP); if (p.one) { skip.add(at === 'hand' ? 'fore' : 'fore2'); }
       if (p.horns || !p.one) { skip.add('fore'); skip.add('fore2'); }
+      if (k.rack > .5) { const sx = at === 'hand' ? '' : '2'; ['torso', 'upper' + sx, 'delt' + sx, 'fore' + sx, 'elbow' + sx].forEach(n => skip.add(n)); }   /* a racked bell rests on the arm and chest */
       out.push({ kind: 'sphere', c: P3(k.c), r: .083, hands, skip, floor: !!p.floor }); }
   }
   return out;
@@ -428,7 +429,8 @@ function weightFix(spec) {
           const w = v.clone().sub(sh.c), along = w.dot(u), perp2 = w.lengthSq() - along * along; if (perp2 < sh.r * sh.r && along > -sh.r) need = Math.max(need, along + Math.sqrt(sh.r * sh.r - perp2)); } return need; };
       const inside = shs.some(sh => pts.some(([k, v]) => !sh.skip.has(k) && v.distanceTo(sh.c) < sh.r - .004)); if (!inside) { shs.forEach(sh => sh.done = true); continue; }
       let best = null;
-      for (const u of DIRS) { if (shs[0].floor && u.y < -.1) continue; const d = sweep(u); if (!best || d < best[1]) best = [u, d]; }
+      for (const u of DIRS) { if (shs[0].floor && u.y < -.1) continue; if (shs[0].hands.length === 2 && Math.abs(u.z) > .01) continue;   /* held in both hands: never slide sideways (the arms would cross) */
+        const d = sweep(u); if (!best || d < best[1]) best = [u, d]; }
       if (best && best[1] < .3) { const mv = best[0].clone().multiplyScalar(best[1] + .004); shs.forEach(sh => { sh.c.add(mv); sh.done = true; }); for (const hn of shs[0].hands) total[hn] = (total[hn] || V()).add(mv); }
     }
   }
