@@ -4,17 +4,32 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, BufferGeometry, Float32BufferAttribute, SphereGeometry, CylinderGeometry,
   BoxGeometry, TorusGeometry, PlaneGeometry, MeshStandardMaterial, MeshBasicMaterial, HemisphereLight, DirectionalLight,
-  Vector3, Matrix4, Quaternion, CanvasTexture, AdditiveBlending, ACESFilmicToneMapping, SRGBColorSpace, DoubleSide,
+  Vector3, Vector4, MeshPhysicalMaterial, Matrix4, Quaternion, CanvasTexture, AdditiveBlending, ACESFilmicToneMapping, SRGBColorSpace, DoubleSide,
 } from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
 
 const MAX = 1024;
-let renderer = null, ok = null, scene, cam, body, muscleGroup, propCache = new Map(), propRoot, floor, shadow;
+let renderer = null, ok = null, scene, cam, body, propCache = new Map(), propRoot, floor, shadow;
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const P3 = a => V(a[0], a[1], a[2] || 0);
 
 // ---------- materials
-const skin = new MeshStandardMaterial({ color: 0xe9ecf1, roughness: .52, metalness: .02 });
-const skinFar = new MeshStandardMaterial({ color: 0xc9ced6, roughness: .56, metalness: .02 });
+const SKIN = { color: 0xeceef2, roughness: .48, metalness: 0, sheen: .6, sheenRoughness: .5, sheenColor: 0xffffff, clearcoat: .12, clearcoatRoughness: .6 };
+const skin = new MeshPhysicalMaterial(SKIN);
+const skinFar = new MeshPhysicalMaterial({ ...SKIN, color: 0xcfd3da });
+// skin that can glow: muscle weights are painted into the surface (soft edges), intensities set per frame
+function glowSkin(base) {
+  const m = base.clone(); m.userData.uA = new Vector4(); m.userData.uB = new Vector4();
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uA = { value: m.userData.uA }; sh.uniforms.uB = { value: m.userData.uB };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mA; attribute vec4 mB; varying vec4 vA; varying vec4 vB;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = mA; vB = mB;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uA; uniform vec4 uB; varying vec4 vA; varying vec4 vB;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat mg = clamp(dot(vA, uA) + dot(vB, uB), 0., 1.); mg = mg * mg * (3. - 2. * mg);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .17, .03), mg * .92);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.55, .1, .0) * mg * .35;');
+  };
+  m.customProgramCacheKey = () => 'ms-glow';
+  return m;
+}
 const iron = new MeshStandardMaterial({ color: 0x2a2f36, roughness: .38, metalness: .65 });
 const ironLite = new MeshStandardMaterial({ color: 0x59616c, roughness: .35, metalness: .7 });
 const chrome = new MeshStandardMaterial({ color: 0xc9ced6, roughness: .22, metalness: .9 });
@@ -25,13 +40,14 @@ const eyeMat = new MeshStandardMaterial({ color: 0x3a3f47, roughness: .6 });
 
 // ---------- a limb or trunk section along +Y (0..1), elliptical cross-section with front (+X) and back bulges.
 // prof(t) -> [rx, rz, front, back]: radii (m) and extra front / back depth (m)
-function section(prof, rows = 18, cols = 28, phi0 = 0, phi1 = Math.PI * 2, t0 = 0, t1 = 1, grow = 0) {
-  const pos = [], idx = [];
+function section(prof, rows = 18, cols = 28, phi0 = 0, phi1 = Math.PI * 2, t0 = 0, t1 = 1, grow = 0, mask = null) {
+  const pos = [], idx = [], mA = [], mB = [];
   for (let i = 0; i <= rows; i++) {
     const t = t0 + (t1 - t0) * i / rows, [rx, rz, fr, bk] = prof(t);
     for (let j = 0; j <= cols; j++) {
       const ph = phi0 + (phi1 - phi0) * j / cols, c = Math.cos(ph), s = Math.sin(ph);
       pos.push(c > 0 ? c * (rx + grow) + fr * c * c : c * (rx + grow) - bk * c * c, t, s * (rz + grow));
+      if (mask) { const w = mask(t, ph); mA.push(w[0] || 0, w[1] || 0, w[2] || 0, w[3] || 0); mB.push(w[4] || 0, w[5] || 0, w[6] || 0, w[7] || 0); }
     }
   }
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
@@ -39,6 +55,7 @@ function section(prof, rows = 18, cols = 28, phi0 = 0, phi1 = Math.PI * 2, t0 = 
     idx.push(a, b, a + 1, b, b + 1, a + 1);
   }
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  if (mask) { g.setAttribute('mA', new Float32BufferAttribute(mA, 4)); g.setAttribute('mB', new Float32BufferAttribute(mB, 4)); }
   return g;
 }
 const bump = (t, c, w = .34) => Math.max(0, 1 - ((t - c) / w) ** 2);
@@ -55,17 +72,26 @@ const PROF = {
   torso: t => [lerp(.1, .095, t) - .012 * bump(t, .42, .2) + .012 * bump(t, .82, .22), lerp(.16, .19, t) - .028 * bump(t, .42, .22) + .02 * bump(t, .9, .15),
     .026 * bump(t, .8, .22) + .006 * bump(t, .28, .16), .04 * bump(t, .02, .16) + .018 * bump(t, .74, .26)],
 };
-// muscle shells: [part, t0, t1, side ('f' front, 'b' back, 's' sides, 'a' all)]
-const MUSC = {
-  quads: [['thigh', .12, .86, 'f']], hams: [['thigh', .12, .82, 'b']], adductors: [['thigh', .08, .55, 's']], calves: [['shin', .08, .58, 'b']],
-  glutes: [['torso', -.06, .16, 'b']], hipflexors: [['torso', -.02, .14, 'f']], abs: [['torso', .12, .6, 'f']], obliques: [['torso', .18, .6, 's']],
-  chest: [['torso', .64, .93, 'f']], serratus: [['torso', .52, .76, 's']], lats: [['torso', .38, .82, 'b']], upperback: [['torso', .7, .99, 'b']],
-  lowerback: [['torso', .04, .4, 'b']], traps: [['neck', -.3, .8, 'b']], delts: [['delt', 0, 1, 'a']], biceps: [['upper', .18, .9, 'f']],
-  triceps: [['upper', .12, .86, 'b']], forearms: [['fore', .04, .72, 'a']],
+// where each muscle sits on each part: channel -> [muscle, t0, t1, angle centre (0 front, PI back, +-PI/2 sides), half width]
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const angd = (a, b) => { let d = Math.abs(a - b) % (Math.PI * 2); return d > Math.PI ? Math.PI * 2 - d : d; };
+const CH = {
+  thigh: [['quads', .08, .9, .35, 1.95], ['hams', .1, .86, Math.PI - .2, 1.85], ['adductors', .06, .55, Math.PI / 2, .8, 2], ['hipflexors', -.05, .22, 0, 1.3]],
+  shin: [['calves', .04, .62, Math.PI - .3, 1.9]],
+  upper: [['biceps', .14, .92, .2, 1.75], ['triceps', .08, .9, Math.PI - .2, 1.8], ['delts', -.1, .24, 0, 3.2]],
+  fore: [['forearms', 0, .78, 0, 3.2]],
+  torso: [['chest', .62, .96, 0, 1.55], ['abs', .08, .64, 0, 1.0], ['obliques', .14, .64, Math.PI / 2, 1.0, 2], ['lats', .34, .84, Math.PI, 2.2],
+    ['upperback', .66, 1.02, Math.PI, 1.5], ['lowerback', 0, .44, Math.PI, 1.0], ['glutes', -.1, .2, Math.PI, 1.8], ['serratus', .5, .78, Math.PI / 2, .7, 2]],
+  neck: [['traps', -.2, 1.1, Math.PI, 2.0]],
 };
-const SIDES = { f: [-1.1, 1.1], b: [Math.PI - 1.1, Math.PI + 1.1], s: [Math.PI / 2 - .8, Math.PI / 2 + .8], a: [0, Math.PI * 2] };
-
-function glowMat() { return new MeshStandardMaterial({ color: 0xff5a1f, emissive: 0xff3d00, emissiveIntensity: .55, roughness: .45, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }); }
+function maskFn(part) {
+  const chs = CH[part]; if (!chs) return null;
+  return (t, ph) => chs.map(([, t0, t1, c, hw, mirror]) => {
+    const band = sstep(t0 - .07, t0 + .07, t) * (1 - sstep(t1 - .07, t1 + .07, t));
+    let d = angd(ph, c); if (mirror) d = Math.min(d, angd(ph, -c));
+    return band * (1 - sstep(hw * .5, hw, d));
+  });
+}
 
 // ---------- orient a unit (+Y, length 1) part from a to b with its +X facing `front`
 const _m = new Matrix4(), _x = V(), _y = V(), _z = V();
@@ -82,12 +108,12 @@ function buildBody() {
   const g = new Group(), M = {};
   const part = (name, geo, mat) => { const m = new Mesh(geo, mat); g.add(m); M[name] = m; return m; };
   for (const s of ['', '2']) {
-    const mat = s ? skinFar : skin;
-    part('thigh' + s, section(PROF.thigh), mat); part('shin' + s, section(PROF.shin), mat);
-    part('upper' + s, section(PROF.upper), mat); part('fore' + s, section(PROF.fore), mat);
+    const mat = s ? skinFar : skin, G = () => glowSkin(mat);
+    part('thigh' + s, section(PROF.thigh, 20, 32, 0, Math.PI * 2, 0, 1, 0, maskFn('thigh')), G()); part('shin' + s, section(PROF.shin, 18, 28, 0, Math.PI * 2, 0, 1, 0, maskFn('shin')), G());
+    part('upper' + s, section(PROF.upper, 18, 28, 0, Math.PI * 2, 0, 1, 0, maskFn('upper')), G()); part('fore' + s, section(PROF.fore, 16, 26, 0, Math.PI * 2, 0, 1, 0, maskFn('fore')), G());
     part('knee' + s, new SphereGeometry(.054, 20, 14), mat); part('ankleB' + s, new SphereGeometry(.036, 16, 12), mat);
     part('elbow' + s, new SphereGeometry(.04, 18, 12), mat); part('wrist' + s, new SphereGeometry(.028, 14, 10), mat);
-    part('delt' + s, new SphereGeometry(.062, 22, 16), mat); part('hipB' + s, new SphereGeometry(.08, 22, 16), mat);
+    { const dg = new SphereGeometry(.062, 24, 18), n = dg.attributes.position.count; dg.setAttribute('mA', new Float32BufferAttribute(new Array(n * 4).fill(0).map((_, i) => i % 4 === 0 ? 1 : 0), 4)); dg.setAttribute('mB', new Float32BufferAttribute(new Array(n * 4).fill(0), 4)); part('delt' + s, dg, G()); } part('hipB' + s, new SphereGeometry(.08, 22, 16), mat);
     // hand: palm + thumb; foot: heel, sole, toes
     const hand = new Group(); const palm = new Mesh(new SphereGeometry(1, 16, 12), mat); palm.scale.set(.026, .05, .04); palm.position.set(0, .05, 0); hand.add(palm);
     const thumb = new Mesh(new SphereGeometry(1, 12, 8), mat); thumb.scale.set(.012, .028, .012); thumb.position.set(.02, .035, .022); hand.add(thumb);
@@ -96,7 +122,7 @@ function buildBody() {
     const heel = new Mesh(new SphereGeometry(.036, 14, 10), mat); heel.position.set(0, -.005, 0); foot.add(heel);
     g.add(foot); M['foot' + s] = foot;
   }
-  part('torso', section(PROF.torso, 24, 36), skin); part('neck', section(PROF.neck, 6, 18), skin);
+  part('torso', section(PROF.torso, 30, 44, 0, Math.PI * 2, 0, 1, 0, maskFn('torso')), glowSkin(skin)); part('neck', section(PROF.neck, 8, 20, 0, Math.PI * 2, 0, 1, 0, maskFn('neck')), glowSkin(skin));
   part('chestTop', new SphereGeometry(1, 28, 16), skin); M.chestTop.scale.set(.1, .07, .2);
   const head = new Group(); const skull = new Mesh(new SphereGeometry(1, 32, 24), skin); skull.scale.set(.1, .118, .09); head.add(skull);
   const jaw = new Mesh(new SphereGeometry(1, 24, 16), skin); jaw.scale.set(.075, .06, .066); jaw.position.set(.03, -.065, 0); head.add(jaw);
@@ -109,20 +135,6 @@ function buildBody() {
   // muscle shells, built lazily per muscle name
   g.userData.M = M;
   return g;
-}
-
-function muscleMesh(name) {
-  const grp = new Group();
-  for (const [p, t0, t1, sd] of MUSC[name] || []) for (const s of (p === 'torso' || p === 'neck' ? [''] : ['', '2'])) {
-    const [a, b] = SIDES[sd];
-    let geo;
-    if (p === 'delt') geo = new SphereGeometry(.068, 18, 12);
-    else geo = section(PROF[p], 14, 20, a, b, Math.max(-.2, t0), t1, .006);
-    if (sd === 's') { const g2 = section(PROF[p], 14, 20, a + Math.PI, b + Math.PI, t0, t1, .006); const m2 = new Mesh(g2, glowMat()); m2.userData = { p, s }; grp.add(m2); }
-    const m = new Mesh(geo, glowMat()); m.userData = { p, s }; grp.add(m);
-  }
-  grp.userData.name = name;
-  return grp;
 }
 
 // ---------- props (cached per exercise)
@@ -157,16 +169,15 @@ function init() {
     const c = document.createElement('canvas'); c.width = c.height = MAX;
     renderer = new WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(1); renderer.setSize(MAX, MAX, false); renderer.setClearColor(0x000000, 0);
-    renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.outputColorSpace = SRGBColorSpace;
+    renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = .92; renderer.outputColorSpace = SRGBColorSpace;
     scene = new Scene();
-    scene.add(new HemisphereLight(0xffffff, 0x2a2f36, 1.25));
-    const key = new DirectionalLight(0xffffff, 2.1); key.position.set(2.5, 4, 3.5); scene.add(key);
-    const rim = new DirectionalLight(0xffb08a, 1.0); rim.position.set(-3, 2.5, -2.5); scene.add(rim);
+    scene.add(new HemisphereLight(0xffffff, 0x2a2f36, 1.05));
+    const key = new DirectionalLight(0xfff4ea, 1.9); key.position.set(2.5, 4, 3.5); scene.add(key);
+    const rim = new DirectionalLight(0xff9a6a, 1.6); rim.position.set(-3, 2.8, -2.2); scene.add(rim); const rim2 = new DirectionalLight(0x9fc0ff, .55); rim2.position.set(-2, 1.5, 3); scene.add(rim2);
     const fill = new DirectionalLight(0xbfd4ff, .45); fill.position.set(-1, 1, 4); scene.add(fill);
     cam = new PerspectiveCamera(24, 1, .05, 60);
     body = buildBody(); scene.add(body);
-    muscleGroup = new Group(); scene.add(muscleGroup);
-    propRoot = new Group(); scene.add(propRoot);
+      propRoot = new Group(); scene.add(propRoot);
     // contact shadow under the figure
     const sc = document.createElement('canvas'); sc.width = sc.height = 128; const sx = sc.getContext('2d'), gr = sx.createRadialGradient(64, 64, 2, 64, 64, 64);
     gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(.6, 'rgba(0,0,0,.18)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); sx.fillStyle = gr; sx.fillRect(0, 0, 128, 128);
@@ -205,18 +216,10 @@ function pose(J, front) {
 }
 
 function muscles(list, effort, M) {
-  const want = new Map(list.map(([m, w]) => [m, w]));
-  for (const c of [...muscleGroup.children]) if (!want.has(c.userData.name)) muscleGroup.remove(c);
-  for (const [m] of list) if (!muscleGroup.children.some(c => c.userData.name === m) && MUSC[m]) muscleGroup.add(muscleMesh(m));
-  for (const grp of muscleGroup.children) {
-    const w = want.get(grp.userData.name) || 0, a = effort ? Math.min(.92, (.35 + .6 * effort) * (w > .6 ? 1 : .55)) : 0;
-    for (const mesh of grp.children) {
-      const { p, s } = mesh.userData;
-      mesh.visible = a > .01; mesh.material.opacity = a;
-      const src = p === 'delt' ? M['delt' + s] : p === 'torso' ? M.torso : p === 'neck' ? M.neck : M[p + s];
-      mesh.position.copy(src.position); mesh.quaternion.copy(src.quaternion); mesh.scale.copy(p === 'delt' ? V(1, 1, 1) : src.scale);
-    }
-  }
+  const W = new Map(list.map(([m, w]) => [m, w])), k = effort ? .34 + .66 * effort : 0;
+  const set = (mesh, part) => { const u = mesh.material.userData; if (!u.uA) return; const v = CH[part].map(([m]) => (W.get(m) || 0) * k); u.uA.set(v[0] || 0, v[1] || 0, v[2] || 0, v[3] || 0); u.uB.set(v[4] || 0, v[5] || 0, v[6] || 0, v[7] || 0); };
+  for (const s of ['', '2']) { for (const p of ['thigh', 'shin', 'upper', 'fore']) set(M[p + s], p); const u = M['delt' + s].material.userData; u.uA.set((W.get('delts') || 0) * k, 0, 0, 0); }
+  set(M.torso, 'torso'); set(M.neck, 'neck');
 }
 
 function buildDyn(ex) {
@@ -258,8 +261,8 @@ function props(ex, J, kb) {
 
 // ---------- camera
 const DIRS = { side: V(0, .1, 1).normalize(), '34': V(Math.sin(.9), .26, Math.cos(.9)).normalize(), front: V(1, .1, 0).normalize() };
-function frame(view, bounds, aspect) {
-  const d = DIRS[view] || DIRS.side, c = V((bounds[0] + bounds[3]) / 2, (bounds[1] + bounds[4]) / 2, (bounds[2] + bounds[5]) / 2);
+function frame(view, bounds, aspect, time = 0) {
+  const a34 = .9 + Math.sin(time * .28) * .13, d = view === '34' ? V(Math.sin(a34), .26, Math.cos(a34)).normalize() : (DIRS[view] || DIRS.side), c = V((bounds[0] + bounds[3]) / 2, (bounds[1] + bounds[4]) / 2, (bounds[2] + bounds[5]) / 2);
   const right = V().crossVectors(V(0, 1, 0), d).normalize(), upv = V().crossVectors(d, right).normalize();
   let w = 0, h = 0, dep = 0;
   for (const x of [bounds[0], bounds[3]]) for (const y of [bounds[1], bounds[4]]) for (const z of [bounds[2], bounds[5]]) {
@@ -276,7 +279,7 @@ function draw(spec) {
   const M = pose(spec.J, spec.front);
   muscles(spec.muscles, spec.effort, M); props(spec.ex, spec.J, spec.kb || []);
   const hx = (spec.J.ankle[0] + spec.J.ankle2[0] + spec.J.pelvis[0] * 2) / 4; shadow.position.x = hx; floor.position.x = hx;
-  frame(spec.view, spec.bounds, w / h);
+  frame(spec.view, spec.bounds, w / h, spec.time || 0);
   renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h); renderer.setScissorTest(true);
   renderer.render(scene, cam);
   ctx.drawImage(renderer.domElement, 0, MAX - h, w, h, 0, 0, W, H);
@@ -285,3 +288,4 @@ function draw(spec) {
 }
 
 window.Body3D = { ok: () => init(), draw };
+window.dispatchEvent(new Event('body3d-ready'));

@@ -134,6 +134,15 @@ input[type=search],input[type=number],select{min-height:44px;border:1px solid va
 .kbw-n{font-size:12px;font-weight:700;background:var(--hot);color:#fff;border-radius:99px;padding:3px 10px;white-space:nowrap}.kbw-list{padding-left:20px;margin:8px 0}.kbw-list li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
 .kbw-list li span{color:var(--mute);white-space:nowrap}.linkish{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;text-underline-offset:3px}.kbw-add{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.kbw-add select{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font:inherit}
 .kbw-note{margin:0 16px 10px;font-size:14px}
+.today{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:4px 14px;align-items:center;margin:0 0 16px;padding:14px;border-radius:24px;color:#F3F5F8;
+  background:radial-gradient(120% 90% at 10% 20%,rgba(255,90,31,.32),transparent 55%),radial-gradient(90% 70% at 100% 100%,rgba(80,120,255,.14),transparent 60%),#12151A;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.t-fig{aspect-ratio:1/1.05;border-radius:18px;overflow:hidden;background:radial-gradient(70% 60% at 50% 35%,#242a33,#14171c)}.t-fig canvas{width:100%;height:100%;display:block}
+.t-main small{color:#FF8A5C;font-weight:700;letter-spacing:.02em}.t-main h2{font-family:'Barlow Condensed',sans-serif;font-size:30px;line-height:1.02;margin:2px 0 4px}.t-main p{margin:0;color:#B9C0CA;font-size:14px}
+.t-stats{display:flex;gap:14px;margin:12px 0 10px;align-items:center}.t-stats>div{display:flex;flex-direction:column}.t-stats b{font-family:'Barlow Condensed',sans-serif;font-size:32px;line-height:1}.t-stats span{font-size:12px;color:#98A1AD}
+.t-ring{width:64px;height:64px;border-radius:50%;display:grid!important;place-items:center;text-align:center;background:radial-gradient(#12151A 58%,transparent 60%),conic-gradient(#FF5A1F calc(var(--p)*1%),#2A2F36 0)}.t-ring b{font-size:20px!important}.t-ring span{font-size:9px!important;margin-top:-14px}
+.t-btns{display:flex;gap:8px;flex-wrap:wrap}.t-btns .btn{min-height:44px}.t-live{color:#F3F5F8;background:#1E232B;border-color:#2F3640;text-decoration:none}
+.t-tip{grid-column:1/-1;margin:8px 2px 0;font-size:13px;color:#C9CED6}.t-tip b{color:#FF8A5C;margin-right:6px}
+@media(max-width:360px){.today{grid-template-columns:1fr}}
 .startbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:4px 16px 8px}.plive{text-decoration:none;color:var(--ink)}.plivesm{min-height:38px;padding:0 12px;font-size:13px;text-decoration:none;color:var(--ink);white-space:nowrap}
 .pstart{min-height:52px;font-size:17px;padding:0 22px}.startbar small{color:var(--mute)}
 .player{position:fixed;inset:0;z-index:60;display:none;background:var(--bg);overflow:auto}.player.on{display:block}
@@ -159,6 +168,7 @@ input[type=search],input[type=number],select{min-height:44px;border:1px solid va
 .vrow b{text-align:right;font-variant-numeric:tabular-nums}
 </style>
 <section class="view wrap" id="v-plan">
+  <div class="today" id="todayCard"></div>
   <div class="vh"><h1>Your week</h1><span class="muted small">Tap a day, then add exercises.</span></div>
   <div class="week" id="week"></div>
   <div class="plan-grid">
@@ -289,8 +299,8 @@ details.src{margin-top:14px;font-size:13px;color:var(--mute)}details.src summary
 .notice{padding:14px 16px;border-radius:14px;background:var(--warnbg);margin:10px 0}
 </style>
 
-<script type="module" src="js/body3d.mjs?v=1"></script>
-<script src="js/figure.js?v=8"></script>
-<script src="js/app.js?v=14"></script>
+<script type="module" src="js/body3d.mjs?v=2"></script>
+<script src="js/figure.js?v=9"></script>
+<script src="js/app.js?v=15"></script>
 </body>
 </html>

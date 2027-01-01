@@ -231,18 +231,47 @@
         const e2d = two ? [(P.elbow[0] + P.elbow2[0]) / 2, (P.elbow[1] + P.elbow2[1]) / 2] : P[hn === 'hand2' ? 'elbow2' : 'elbow'], k = kbAt(h2d, e2d, p);
         const z = two ? (J.hand[2] + J.hand2[2]) / 2 : J[hn][2]; kb.push({ p, c: [k.c[0], k.c[1], z], h: [k.h[0], k.h[1], z] });
       }
-      const view = this.o.view3d ? '34' : front3 ? 'front' : 'side', glow = this.o.glow !== false ? ph.effort : 0;
+      const view = this.o.view3d ? '34' : front3 ? 'front' : 'side', target = this.o.glow !== false ? ph.effort : 0;
+      // glow eases between phases instead of switching (smooth, no popping)
+      const dt = Math.min(.1, Math.max(0, time - (this._t || time))); this._t = time;
+      this._eff = this._eff == null ? target : this._eff + (target - this._eff) * Math.min(1, dt * 5); const glow = this._eff;
       ctx.clearRect(0, 0, W, H);
-      const proj = Body3D.draw({ ctx, W, H, dpr, ex: this.ex, J, front: fr, view, bounds: this.bounds3d(), muscles: this.muscles(), effort: glow, kb });
+      const proj = Body3D.draw({ ctx, W, H, dpr, ex: this.ex, J, front: fr, view, bounds: this.bounds3d(), muscles: this.muscles(), effort: glow, kb, time });
       if (!proj) return;
       if (this.o.labels && !this.o.view3d && !front3) {
         if (this.o.mix == null && this.ex.props.some(p => ['bar', 'db', 'kb'].includes(p.t))) {
           if (!this._trail3) { const kbp = this.ex.props.find(p => p.t === 'kb'); this._trail3 = []; for (let i = 0; i <= 40; i++) { const Q = solve(keyAt(this.ex.keys, i / 40)), Jq = joints3d(Q, this.ex.id); const c = kbp ? kbAt(Q.hand, Q.elbow, kbp).c : Q.hand; this._trail3.push([c[0], c[1], Jq.hand[2]]); } }
           ctx.save(); ctx.setLineDash([2, 5]); ctx.strokeStyle = 'rgba(255,138,92,.6)'; ctx.lineWidth = 1.6; ctx.beginPath(); this._trail3.forEach((q, i) => { const t = proj(q); i ? ctx.lineTo(...t) : ctx.moveTo(...t); }); ctx.stroke(); ctx.restore();
         }
-        const P2 = {}; for (const [k, v] of Object.entries(J)) P2[k] = proj(v);
-        this.labels(ctx, p => p, 1, P2, r, W);
+        this.stableLabels(ctx, proj, J, W, H);
       }
+    }
+    // labels stay put: each box gets a fixed slot worked out once from the whole rep; only its pointer follows the muscle
+    stableLabels(ctx, proj, J, W, H) {
+      const spots = { quads: ['hip', 'knee', .5], hams: ['hip', 'knee', .5], glutes: ['pelvis', 'pelvis', 0], calves: ['knee', 'ankle', .35], adductors: ['hip', 'knee', .4], chest: ['pelvis', 'chest', .82], abs: ['pelvis', 'chest', .38], obliques: ['pelvis', 'chest', .42], lats: ['pelvis', 'chest', .62], upperback: ['pelvis', 'chest', .9], lowerback: ['pelvis', 'chest', .2], traps: ['chest', 'neck', .5], delts: ['sh', 'sh', 0], biceps: ['sh', 'elbow', .55], triceps: ['sh', 'elbow', .5], forearms: ['elbow', 'hand', .4], hipflexors: ['pelvis', 'hip', .5], serratus: ['pelvis', 'chest', .66] };
+      const NAME = { quads: 'Quads', hams: 'Hamstrings', glutes: 'Glutes', calves: 'Calves', adductors: 'Inner thighs', chest: 'Chest', abs: 'Abs', obliques: 'Obliques', lats: 'Lats', upperback: 'Upper back', lowerback: 'Lower back', traps: 'Traps', delts: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', hipflexors: 'Hip flexors', serratus: 'Serratus' };
+      const at = (Jx, m) => { const sp = spots[m], a = Jx[sp[0]], b = Jx[sp[1]]; return a.map((v, i) => v + (b[i] - v) * sp[2]); };
+      const ms = this.ex.primary.filter(m => spots[m]);
+      if (!this._lay || this._lay.W !== W || this._lay.H !== H) {
+        // average screen position of each muscle through the rep decides its side and height, once
+        const acc = ms.map(() => [0, 0]), n = 12;
+        for (let i = 0; i <= n; i++) { const k = keyAt(this.ex.keys, i / n), Jx = joints3d(solve(k), this.ex.id); ms.forEach((m, j) => { const q = proj(at(Jx, m)); acc[j][0] += q[0] / (n + 1); acc[j][1] += q[1] / (n + 1); }); }
+        ctx.font = '600 12px Inter,sans-serif';
+        const rows = { l: [], r: [] }, lay = ms.map((m, j) => { const left = acc[j][0] > W / 2, txt = NAME[m], tw = ctx.measureText(txt).width + 16; return { m, txt, tw, left, y: acc[j][1] }; });
+        lay.sort((a, b) => a.y - b.y);
+        for (const L2 of lay) { const col = rows[L2.left ? 'l' : 'r']; let y = Math.max(22, Math.min(H - 24, L2.y)); for (const u of col) if (Math.abs(u - y) < 28) y = u + 28; col.push(y); L2.ty = Math.min(H - 16, y); L2.bx = L2.left ? 10 : W - 10 - L2.tw; }
+        this._lay = { W, H, lay };
+      }
+      ctx.save(); ctx.font = '600 12px Inter,sans-serif';
+      for (const L2 of this._lay.lay) {
+        const p = proj(at(J, L2.m)), ex2 = L2.left ? L2.bx + L2.tw : L2.bx;
+        const g = ctx.createLinearGradient(p[0], p[1], ex2, L2.ty); g.addColorStop(0, 'rgba(255,90,31,.95)'); g.addColorStop(1, 'rgba(255,90,31,.45)');
+        ctx.strokeStyle = g; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(...p); ctx.quadraticCurveTo((p[0] + ex2) / 2, L2.ty, ex2, L2.ty); ctx.stroke();
+        ctx.fillStyle = '#FF5A1F'; ctx.beginPath(); ctx.arc(...p, 3.2, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,90,31,.25)'; ctx.beginPath(); ctx.arc(...p, 7, 0, 7); ctx.fill();
+        ctx.fillStyle = 'rgba(16,19,24,.86)'; ctx.beginPath(); ctx.roundRect(L2.bx, L2.ty - 12, L2.tw, 24, 12); ctx.fill(); ctx.strokeStyle = 'rgba(255,90,31,.9)'; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.fillText(L2.txt, L2.bx + 8, L2.ty + 4);
+      }
+      ctx.restore();
     }
     // one side's leg and arm (s2 '' near, '2' far); part: 'leg' | 'arm' | both
     body(ctx, T, s, P, r, s2, col, part) {
@@ -497,9 +526,12 @@
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { const f = e.target._fig; if (!f) return; e.isIntersecting ? live.add(f) : live.delete(f); })) : null;
   let raf = 0;
   const loop = now => { live.forEach(f => { if (f.c.isConnected) f.draw(now); else live.delete(f); }); raf = live.size ? requestAnimationFrame(loop) : 0; };
+  // still frames are drawn once; redraw them when the 3D body finishes loading
+  const statics = new Set();
+  window.addEventListener('body3d-ready', () => statics.forEach(f => f.c.isConnected ? requestAnimationFrame(() => f.draw()) : statics.delete(f)));
   function animate(canvas, ex, opts) {
     const f = new Figure(canvas, ex, opts); canvas._fig = f;
-    if (opts && opts.mix != null) { requestAnimationFrame(() => f.draw()); return f; }
+    if (opts && opts.mix != null) { statics.add(f); requestAnimationFrame(() => f.draw()); return f; }
     if (io) io.observe(canvas); else live.add(f);
     const kick = () => { if (!raf && live.size) raf = requestAnimationFrame(loop); };
     setTimeout(kick, 30);

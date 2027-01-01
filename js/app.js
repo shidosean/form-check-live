@@ -107,7 +107,44 @@ function extraHtml(w) {
       <div class="xmins">${[15, 30, 45, 60].map(m => `<button class="chip" data-xm="${m}" aria-pressed="${x.mins === m}">${m} min</button>`).join('')}<span class="step"><button data-xd="-5" aria-label="5 minutes less">−</button><output>${x.mins}</output><small>min</small><button data-xd="5" aria-label="5 minutes more">+</button></span></div></div>`; }).join('')}
     <div class="xadd scroll">${Object.entries(EXTRA).map(([k, e]) => `<button class="chip" data-xadd="${k}">+ ${esc(e[0])}</button>`).join('')}</div></div>`;
 }
+// ---------- TODAY: the first thing you see, a reason to come back every day
+const TIPS = ['Sleep is the best recovery tool there is: aim for 7 to 9 hours.', 'Stop most sets with 1 to 3 reps left in the tank. Close to failure builds muscle; grinding every set just adds fatigue.',
+  'Protein: about 1.6 g per kg of body weight a day, spread over 3 to 5 meals.', 'Skip the ice bath straight after lifting: it blunts muscle growth. Save it for game days.',
+  'Add weight or a rep each week, a little at a time. Small, steady jumps win.', 'Big lifts: rest 2 to 3 minutes. Small moves: 60 to 90 seconds.',
+  'Lift before cardio, or split them by 6 hours, to keep your power.', 'In the heat, drink water and add a pinch of salt. Losing 2% body weight in sweat costs performance.',
+  'Creatine, 3 to 5 g a day, is the best-proven supplement for strength and muscle.', 'Sore? Light movement eases it faster than sitting still.',
+  'Every 4 to 8 weeks, take an easy week: same weights, half the sets.', 'Hips drive the kettlebell swing. The arms are just ropes.',
+  'Full range of motion builds more muscle than half reps.', 'Consistency beats intensity. The workout you do beats the perfect one you skip.'];
+function streakDays() {
+  let n = 0; const d = new Date();
+  for (let i = 0; i < 180; i++) {
+    const dt = new Date(d); dt.setDate(d.getDate() - i);
+    const key = DAYS[(dt.getDay() + 6) % 7], planned = week[key] && !week[key].rest && week[key].items.length;
+    if (log.done.includes(ymd(dt))) { n++; continue; }
+    if (i === 0 || !planned) continue;   // today isn't over yet; rest and empty days don't break a streak
+    break;
+  }
+  return n;
+}
+function renderToday() {
+  const el = $('#todayCard'); if (!el) return;
+  const w = week[todayKey], items = w.rest ? [] : w.items.filter(it => BY[it.id]), done = isDone(todayKey) && items.length;
+  const planned = DAYS.filter(d => !week[d].rest && week[d].items.length), doneN = planned.filter(isDone).length, pct = planned.length ? doneN / planned.length : 0;
+  const mins = Math.round(items.reduce((a, it) => a + it.sets * (BIG.has(it.id) ? 2.6 : 1.8), 0));
+  const title = w.rest ? 'Rest day' : !items.length ? 'Nothing planned yet' : w.wk && KBW[w.wk] ? KBW[w.wk].name : `${items.length} exercise${items.length > 1 ? 's' : ''} · about ${mins} min`;
+  const sub = w.rest ? 'Recovery is when you get stronger. A walk or a stretch is perfect.' : !items.length ? 'Add exercises below, or pick a ready-made workout.' : done ? 'Done today. That\u2019s how it\u2019s built.' : `First up: ${BY[items[0].id].name}`;
+  const st = streakDays(), day = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 864e5), tip = TIPS[day % TIPS.length];
+  const showId = items.length ? items[0].id : w.rest ? 'plank' : 'kb-swing';
+  el.innerHTML = `<div class="t-fig"><canvas id="todayFig"></canvas></div>
+    <div class="t-main"><small>Today · ${DAYN[DAYS.indexOf(todayKey)]}</small><h2>${esc(title)}</h2><p>${esc(sub)}</p>
+      <div class="t-stats"><div><b>${st}</b><span>day streak${st ? ' 🔥' : ''}</span></div><div class="t-ring" style="--p:${Math.round(pct * 100)}"><b>${doneN}/${planned.length || 0}</b><span>this week</span></div></div>
+      ${items.length && !done ? `<div class="t-btns"><button class="btn hot" data-today="start">▶ Start today</button>${liveWorkoutLink(todayKey, 'btn t-live')}</div>` : ''}</div>
+    <p class="t-tip"><b>Tip</b> ${esc(tip)}</p>`;
+  const c = $('#todayFig'); if (c && BY[showId]) FormFigure.animate(c, BY[showId], { slow: SPEEDS[1][1], view3d: true });
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-today="start"]'); if (b) { selDay = todayKey; startWorkout(todayKey); } });
 function renderPlan() {
+  renderToday();
   $('#week').innerHTML = DAYS.map((d, i) => {
     const w = week[d], n = w.items.length;
     return `<button class="day ${d === todayKey ? 'today' : ''} ${isDone(d) && n && !w.rest ? 'done' : ''}" data-day="${d}" aria-pressed="${d === selDay}"><b>${DAYN[i].slice(0, 3)}</b><span>${w.rest ? 'Rest' : isDone(d) && n ? '✓ Done' : n ? n + ' ex' : '–'}</span></button>`;
