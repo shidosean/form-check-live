@@ -36,7 +36,19 @@ Progress
   - The female morph moves the joints: rebuild bone rest positions and inverse bind matrices from
     extras.female at load, or the female body shifts when posed.
   - Chest still shows small nipple detail: cover it in part 4 with painted sports top and shorts.
-- [ ] Part 2
+- [x] Part 2 (1 Jan 2027): body/mhpose.js poses the body from the app's 3D joints (figure.js pose3 J):
+  trunk frame from hips and pelvis-to-chest, shoulder twist spread over 5 spine bones, neck keeps the
+  body's own angle plus the app's lean, two-bone IK for arms and legs (pole = app elbow/knee),
+  shoulder rhythm (collarbone 12%, shoulder blade 18% of the arm's turn, scaled by arm height),
+  wrist aimed 7 cm short of the app's grip point, feet aimed at the app's toe, relaxed finger curl.
+  Male and female rebind at their own joint spots (setSex). body/test.html renders any moves
+  (?ids=..&mix=..&sex=f&view=side). All 90 moves pose without errors; standing moves look right.
+  Notes for part 3:
+  - Palms turn the wrong way on some grips (curls, hammer curls, presses): add a forearm roll per
+    grip (bar overhand/underhand, neutral, kettlebell handle) and a full-grip finger curl.
+  - Lying, bench, floor and hanging moves need the benches, mat and bars in the test scene, and
+    checks that the back sits on the bench and hands meet the bar.
+  - Back squat hands: wide grip on the bar behind the neck; check once the bar is drawn.
 - [ ] Part 3
 - [ ] Part 4
 - [ ] Part 5
