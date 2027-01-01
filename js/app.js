@@ -148,7 +148,7 @@ function renderPlan() {
   renderToday();
   $('#week').innerHTML = DAYS.map((d, i) => {
     const w = week[d], n = w.items.length;
-    return `<button class="day ${d === todayKey ? 'today' : ''} ${isDone(d) && n && !w.rest ? 'done' : ''}" data-day="${d}" aria-pressed="${d === selDay}"><b>${DAYN[i].slice(0, 3)}</b><span>${w.rest ? 'Rest' : isDone(d) && n ? '✓ Done' : n ? n + ' ex' : '–'}</span></button>`;
+    return `<button class="day ${d === todayKey ? 'is-today' : ''} ${isDone(d) && n && !w.rest ? 'done' : ''}" data-day="${d}" aria-pressed="${d === selDay}"><b>${DAYN[i].slice(0, 3)}</b><span>${w.rest ? 'Rest' : isDone(d) && n ? '✓ Done' : n ? n + ' ex' : '–'}</span></button>`;
   }).join('');
   const w = week[selDay], di = DAYS.indexOf(selDay);
   let body;
@@ -290,12 +290,16 @@ document.addEventListener('click', e => {
 });
 // ---------- LIBRARY
 let cat = 'All';
+// body-area chips also find moves from other groups (e.g. kettlebell) that train that area
+const AREA = { Legs: ['quads', 'hams', 'glutes', 'calves', 'adductors', 'hipflexors'], Chest: ['chest'], Back: ['lats', 'upperback', 'lowerback', 'traps'],
+  Shoulders: ['delts'], Arms: ['biceps', 'triceps', 'forearms'], Core: ['abs', 'obliques', 'serratus'] };
+const inCat = (e, c) => c === 'All' || e.cat === c || (AREA[c] || []).some(m => e.primary.includes(m));
 function renderLib() {
   const cats = ['All', ...new Set(LIB.map(e => e.cat))], eqs = ['All equipment', ...new Set(LIB.map(e => e.eq))];
   if (!$('#eq').options.length) $('#eq').innerHTML = eqs.map(q => `<option>${esc(q)}</option>`).join('');
   $('#cats').innerHTML = cats.map(c => `<button class="chip" data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}</button>`).join('');
   const q = $('#q').value.trim().toLowerCase(), eq = $('#eq').value;
-  const list = LIB.filter(e => (cat === 'All' || e.cat === cat) && (eq === 'All equipment' || e.eq === eq) &&
+  const list = LIB.filter(e => inCat(e, cat) && (eq === 'All equipment' || e.eq === eq) &&
     (!q || (e.name + ' ' + e.primary.concat(e.secondary).map(m => MNAME[m]).join(' ') + ' ' + e.eq).toLowerCase().includes(q)));
   $('#libCount').textContent = `${list.length} of ${LIB.length}`; $('#libFig').innerHTML = figSexHtml();
   const banner = adding ? `<div class="notice" style="grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="margin-right:auto">Adding to <b>${DAYN[DAYS.indexOf(adding)]}</b>. Tap + on as many as you like.</span><button class="btn" data-done>Done</button></div>` : '';

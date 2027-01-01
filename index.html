@@ -81,7 +81,7 @@ input[type=search],input[type=number],select{min-height:44px;border:1px solid va
 .day{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:8px 4px;text-align:center;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .day b{font-family:"Barlow Condensed";font-size:20px;line-height:1}.day span{font-size:12px;color:var(--mute)}
 .day[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.day[aria-pressed=true] span{color:inherit;opacity:.75}
-.day.today b::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--hot);margin-left:4px;vertical-align:middle}
+.day{position:relative;padding-left:2px;padding-right:2px}.day b,.day span{white-space:nowrap}.day b{font-size:clamp(14px,4.6vw,20px)}.day.is-today b::after{content:"";position:absolute;top:7px;right:7px;width:6px;height:6px;border-radius:50%;background:var(--hot)}
 .plan-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
 @media(max-width:900px){.plan-grid{grid-template-columns:1fr}}
 .dayhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:16px 16px 6px}
@@ -183,7 +183,7 @@ input[type=search],input[type=number],select{min-height:44px;border:1px solid va
 .lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px}
 .ex{display:flex;flex-direction:column;text-align:left;padding:8px;gap:8px;border-radius:18px;border:1px solid var(--line);background:var(--card)}
 .ex .stage{aspect-ratio:4/3}
-.ex h3{font-size:20px;padding:0 4px}.ex .m{font-size:12px;color:var(--mute);padding:0 4px 4px;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.ex h3{font-size:20px;padding:0 4px}.ex .m{font-size:12px;color:var(--mute);padding:0 4px 4px;display:flex;flex-wrap:wrap;justify-content:flex-start;gap:6px;align-items:center}.ex .m>span:first-child{flex:1 1 90px;min-width:0}.ex .m>.badge,.ex .m>.icon{flex:none;margin-left:auto}
 .vhr{display:flex;align-items:center;gap:10px}.figsex{flex:none}.figsex button{min-height:36px;padding:0 12px;font-size:13px}.sheet-top .figsex{margin-left:auto}.sheet-top h2{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .searchrow{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:8px}
 @media(max-width:600px){.searchrow{grid-template-columns:1fr}}
@@ -302,6 +302,6 @@ details.src{margin-top:14px;font-size:13px;color:var(--mute)}details.src summary
 
 <script type="module" src="js/body3d.mjs?v=5"></script>
 <script src="js/figure.js?v=12"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/app.js?v=20"></script>
 </body>
 </html>
