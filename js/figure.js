@@ -141,6 +141,9 @@
     return J;
   }
   const useGL = () => !!(window.Body3D && !window.__FLAT_FIGURE && window.Body3D.ok());
+  // which body the 3D figure shows: 'm' or 'f'. Saved choice first, else the sex set on the Goal tab
+  let BODY = 'm';
+  try { const v = JSON.parse(localStorage.getItem('fc:fig') || 'null') || (JSON.parse(localStorage.getItem('fc:fuel') || 'null') || {}).sex; if (v === 'f' || v === 'm') BODY = v; } catch (e) {}
 
   class Figure {
     constructor(canvas, ex, opts = {}) {
@@ -236,7 +239,7 @@
       const dt = Math.min(.1, Math.max(0, time - (this._t || time))); this._t = time;
       this._eff = this._eff == null ? target : this._eff + (target - this._eff) * Math.min(1, dt * 5); const glow = this._eff;
       ctx.clearRect(0, 0, W, H);
-      const proj = Body3D.draw({ ctx, W, H, dpr, ex: this.ex, J, front: fr, view, bounds: this.bounds3d(), muscles: this.muscles(), effort: glow, kb, time });
+      const proj = Body3D.draw({ ctx, W, H, dpr, ex: this.ex, J, front: fr, view, bounds: this.bounds3d(), muscles: this.muscles(), effort: glow, kb, time, sex: BODY });
       if (!proj) return;
       if (this.o.labels && !this.o.view3d && !front3) {
         if (this.o.mix == null && this.ex.props.some(p => ['bar', 'db', 'kb'].includes(p.t))) {
@@ -539,5 +542,11 @@
   }
   function stop(canvas) { if (io) io.unobserve(canvas); if (canvas._fig) live.delete(canvas._fig); }
   setInterval(() => { if (!raf && live.size) raf = requestAnimationFrame(loop); }, 400);
-  window.FormFigure = { animate, stop, solve, MUSCLE };
+  // change the figure's body everywhere: moving figures pick it up on their next frame, still ones are redrawn now
+  function setBody(sex, save = true) {
+    BODY = sex === 'f' ? 'f' : 'm';
+    if (save) try { localStorage.setItem('fc:fig', JSON.stringify(BODY)); } catch (e) {}
+    statics.forEach(f => f.c.isConnected ? requestAnimationFrame(() => f.draw()) : statics.delete(f));
+  }
+  window.FormFigure = { animate, stop, solve, MUSCLE, setBody, body: () => BODY };
 })();

@@ -66,6 +66,7 @@ const store = {
         if (k === 'hist') { const v = snap.exists ? JSON.parse(JSON.stringify(snap.data())) : null; const n0 = hist.length; hist = mergeHist(v && Array.isArray(v.list) ? v.list : [], hist); this.local('hist', { list: hist }); if (hist.length > (v && v.list ? v.list.length : 0)) this.save('hist'); return; }
         if (snap.exists) { const v = JSON.parse(JSON.stringify(snap.data())); if (k === 'log') { if (Array.isArray(v.done)) log = { done: v.done.filter(x => typeof x === 'string') }; if (Array.isArray(v.w)) log.w = v.w; if (v.kc && typeof v.kc === 'object') log.kc = v.kc; const lk = this.local('log'); if (lk && lk.kc) log.kc = Object.assign({}, lk.kc, log.kc); this.local('log', log); return; } if (k === 'fuel') fuel = Object.assign(fuel, v); else week[k] = { rest: !!v.rest, items: v.items || [], ...(Array.isArray(v.extra) ? { extra: v.extra } : {}), ...(typeof v.wk === 'string' ? { wk: v.wk } : {}), ...(Array.isArray(v.alt) ? { alt: v.alt, mode: v.mode === 'home' ? 'home' : 'gym' } : {}) }; this.local(k, k === 'fuel' ? fuel : week[k]); }
       });
+      if (this.local('fig') == null && window.FormFigure) FormFigure.setBody(fuel.sex, false);   // figure follows the Goal tab's sex until picked
       this.mode = 'account'; note(); renderAll();
     } catch (e) { this.db = null; note(); }
   },
@@ -276,6 +277,14 @@ $('#dayCard').addEventListener('change', e => {
   store.save(to); selDay = to; renderPlan();
 });
 
+// ---------- FIGURE BODY (male / female), used by every 3D figure
+const figSexHtml = () => { const b = window.FormFigure && FormFigure.body ? FormFigure.body() : 'm';
+  return `<div class="seg figsex" role="group" aria-label="Figure body"><button data-fig="m" aria-pressed="${b === 'm'}">Male</button><button data-fig="f" aria-pressed="${b === 'f'}">Female</button></div>`; };
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-fig]'); if (!b || !window.FormFigure) return;
+  FormFigure.setBody(b.dataset.fig);
+  $$('.figsex [data-fig]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fig === b.dataset.fig)));
+});
 // ---------- LIBRARY
 let cat = 'All';
 function renderLib() {
@@ -285,7 +294,7 @@ function renderLib() {
   const q = $('#q').value.trim().toLowerCase(), eq = $('#eq').value;
   const list = LIB.filter(e => (cat === 'All' || e.cat === cat) && (eq === 'All equipment' || e.eq === eq) &&
     (!q || (e.name + ' ' + e.primary.concat(e.secondary).map(m => MNAME[m]).join(' ') + ' ' + e.eq).toLowerCase().includes(q)));
-  $('#libCount').textContent = `${list.length} of ${LIB.length}`;
+  $('#libCount').textContent = `${list.length} of ${LIB.length}`; $('#libFig').innerHTML = figSexHtml();
   const banner = adding ? `<div class="notice" style="grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="margin-right:auto">Adding to <b>${DAYN[DAYS.indexOf(adding)]}</b>. Tap + on as many as you like.</span><button class="btn" data-done>Done</button></div>` : '';
   $('#lib').innerHTML = banner + (cat === 'Kettlebell' && !adding && !q ? kbWorkoutsHtml() : '') + list.map(e => `<div class="ex"><button style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:8px" data-open="${esc(e.id)}">
     <div class="stage"><canvas data-thumb="${esc(e.id)}"></canvas></div><h3>${esc(e.name)}</h3></button>
@@ -355,7 +364,7 @@ function camCard(ex) {
 
 function openDetail(id) {
   const ex = BY[id];
-  $('#sheetIn').innerHTML = `<div class="sheet-top"><h2 id="sheetTitle">${esc(ex.name)}</h2><button class="icon" data-close aria-label="Close">${ICON.x}</button></div>
+  $('#sheetIn').innerHTML = `<div class="sheet-top"><h2 id="sheetTitle">${esc(ex.name)}</h2>${figSexHtml()}<button class="icon" data-close aria-label="Close">${ICON.x}</button></div>
   <div class="det"><div><div class="views">
       <div><div class="vlabel">Side view</div><div class="stage"><canvas id="bigFig"></canvas></div></div>
       ${ex.view === 'side' ? '<div><div class="vlabel">3/4 view</div><div class="stage"><canvas id="bigFig3"></canvas></div></div>' : ''}</div>
@@ -1023,7 +1032,7 @@ $('#v-fuel').addEventListener('click', e => {
     for (const d of DAYS) { const p = lastPlan[d]; week[d] = { rest: p.rest, items: p.items.map(it => ({ ...it })), ...(p.alt ? { mode: p.mode, alt: p.alt.map(it => ({ ...it })) } : {}) }; store.save(d); }
     b.textContent = 'Added to your week ✓'; b.dataset.sure = ''; selDay = DAYS.find(d => !week[d].rest) || selDay; setTimeout(() => go('plan'), 700); return;
   }
-  if (b.dataset.u) fuel.units = b.dataset.u; else if (b.dataset.sex) fuel.sex = b.dataset.sex; else if (b.dataset.goal) fuel.goalId = b.dataset.goal;
+  if (b.dataset.u) fuel.units = b.dataset.u; else if (b.dataset.sex) { fuel.sex = b.dataset.sex; if (window.FormFigure && store.local('fig') == null) FormFigure.setBody(fuel.sex, false); } else if (b.dataset.goal) fuel.goalId = b.dataset.goal;
   else if (b.dataset.days) fuel.days = +b.dataset.days; else if (b.dataset.where) fuel.where = b.dataset.where; else return;
   store.save('fuel');
   if (b.dataset.goal) { renderGoals(); fuelOut(); $('#fuelOut').scrollIntoView({ behavior: 'smooth', block: 'start' }); }

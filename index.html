@@ -184,11 +184,12 @@ input[type=search],input[type=number],select{min-height:44px;border:1px solid va
 .ex{display:flex;flex-direction:column;text-align:left;padding:8px;gap:8px;border-radius:18px;border:1px solid var(--line);background:var(--card)}
 .ex .stage{aspect-ratio:4/3}
 .ex h3{font-size:20px;padding:0 4px}.ex .m{font-size:12px;color:var(--mute);padding:0 4px 4px;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.vhr{display:flex;align-items:center;gap:10px}.figsex{flex:none}.figsex button{min-height:36px;padding:0 12px;font-size:13px}.sheet-top .figsex{margin-left:auto}.sheet-top h2{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .searchrow{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:8px}
 @media(max-width:600px){.searchrow{grid-template-columns:1fr}}
 </style>
 <section class="view wrap" id="v-library">
-  <div class="vh"><h1>Exercises</h1><span class="muted small" id="libCount"></span></div>
+  <div class="vh"><h1>Exercises</h1><span class="vhr"><span class="muted small" id="libCount"></span><span id="libFig"></span></span></div>
   <div class="searchrow"><input type="search" id="q" placeholder="Search exercises or muscles" aria-label="Search exercises"><select id="eq" aria-label="Equipment"></select></div>
   <div class="filters scroll" id="cats"></div>
   <div class="lib" id="lib"></div>
@@ -299,8 +300,8 @@ details.src{margin-top:14px;font-size:13px;color:var(--mute)}details.src summary
 .notice{padding:14px 16px;border-radius:14px;background:var(--warnbg);margin:10px 0}
 </style>
 
-<script type="module" src="js/body3d.mjs?v=3"></script>
-<script src="js/figure.js?v=9"></script>
-<script src="js/app.js?v=15"></script>
+<script type="module" src="js/body3d.mjs?v=4"></script>
+<script src="js/figure.js?v=10"></script>
+<script src="js/app.js?v=16"></script>
 </body>
 </html>
