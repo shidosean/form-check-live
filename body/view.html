@@ -1,0 +1,26 @@
+<!doctype html><html><body style="margin:0;background:#15181d"><canvas id="c" width="1600" height="800"></canvas>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search), pose = q.get('pose') === '1';
+const R = new THREE.WebGLRenderer({ canvas: c, antialias: true }); R.setClearColor(0x15181d);
+const gl = await new GLTFLoader().loadAsync('body.glb');
+const scenes = [];
+for (const [female, rot] of [[0, 0], [0, Math.PI / 2], [1, 0], [1, Math.PI / 2]]) {
+  const sc = new THREE.Scene(), g = (await new GLTFLoader().loadAsync('body.glb')).scene;
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x333340, 1.6)); const d = new THREE.DirectionalLight(0xffffff, 2.2); d.position.set(2, 4, 3); sc.add(d);
+  g.rotation.y = rot; sc.add(g);
+  g.traverse(o => { if (o.isSkinnedMesh) { o.morphTargetInfluences[0] = female; o.material = new THREE.MeshStandardMaterial({ color: 0xe9e6e2, roughness: .55 }); o.frustumCulled = false; } });
+  if (pose) {
+    const b = n => g.getObjectByName(n.replace('.', '_'));
+    b('clavicle.L').rotation.z = -.2; b('shoulder01.L').rotation.z = -.35; b('upperarm01.L').rotation.z = -.65; b('lowerarm01.L').rotation.x = -1.5;
+    b('clavicle.R').rotation.x = -.35; b('shoulder01.R').rotation.x = -.6; b('upperarm01.R').rotation.x = -1.65; b('pelvis.R').rotation.x = -.25; b('upperleg01.R').rotation.x = -.95; b('lowerleg01.R').rotation.x = 1.6; b('spine03').rotation.x = .35;
+    for (let i = 1; i <= 5; i++) for (let j = 1; j <= 3; j++) { const f = b(`finger${i}-${j}.L`); if (f) f.rotation.x = 1.0; }
+  }
+  const cam = new THREE.PerspectiveCamera(30, .5, .1, 50); cam.position.set(0, 1.0, 4.2); cam.lookAt(0, .9, 0);
+  scenes.push([sc, cam]);
+}
+R.setScissorTest(true);
+scenes.forEach(([s, cam], i) => { R.setViewport(i * 400, 0, 400, 800); R.setScissor(i * 400, 0, 400, 800); R.render(s, cam); });
+document.title = 'done';
+</script></body></html>

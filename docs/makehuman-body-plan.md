@@ -22,7 +22,20 @@ no change to exercise data unless a move needs it.
    main; update the website and the Claude app together.
 
 Progress
-- [ ] Part 1
+- [x] Part 1 (1 Jan 2027): body/body.glb built by body/build_body.py (needs the MakeHuman repo's
+  makehuman/data 3dobjs, rigs and targets/macrodetails). 13,380 points, 26,756 triangles, 68 bones
+  (spine, neck, head, clavicle, shoulder, upper arm x2, forearm x2, wrist, 15 finger bones per hand,
+  pelvis, thigh x2, shin x2, foot, toes). Male is the base shape (1.79 m), female is a morph target
+  named 'female' (1.70 m). 0.72 MB, 0.50 MB gzipped. Bone names use _ not . (three.js strips dots).
+  glTF extras hold each body's joint spots (head and tail of every bone) for part 2.
+  body/view.html renders both bodies; skinning checked with a test pose.
+  Notes for part 2:
+  - Big arm raises crease at the top of the shoulder and the armpit. Smoothing the weights did not
+    help (measured), so spread every arm raise over clavicle, shoulder01 and upperarm01 (shoulder
+    rhythm), and move spine weights on the deltoid cap onto shoulder01 if it still creases.
+  - The female morph moves the joints: rebuild bone rest positions and inverse bind matrices from
+    extras.female at load, or the female body shifts when posed.
+  - Chest still shows small nipple detail: cover it in part 4 with painted sports top and shorts.
 - [ ] Part 2
 - [ ] Part 3
 - [ ] Part 4
