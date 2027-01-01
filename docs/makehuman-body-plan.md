@@ -54,7 +54,20 @@ Progress
   - Lying, bench, floor and hanging moves need the benches, mat and bars in the test scene, and
     checks that the back sits on the bench and hands meet the bar.
   - Back squat hands: wide grip on the bar behind the neck; check once the bar is drawn.
-- [ ] Part 3
+- [x] Part 3 (1 Jan 2027): the new body is inside the app's real 3D scene (body/body3d.src.js, built to
+  js/body3d.mjs on this branch only). It is OFF unless the page sets window.MH_BODY = true, so the
+  branch files cannot change the live look by accident. body.glb is read by mhpose.js itself (no
+  GLTFLoader). Grips per exercise (gripFor): overhand, underhand, neutral, flat (floor); forearm roll
+  split one third upper forearm, two thirds lower; full finger wrap on handles, flat hands on the
+  floor with the wrist bent back; shoulder blade reaches further when a hand can't reach (deadlift).
+  body/sheet.html renders any moves exactly as the app draws them (?ids=..&mix=..&sex=f&v3=0&w=520).
+  All 90 moves render with their equipment on both bodies, no errors.
+  Notes for parts 4 and 5:
+  - Female hair is missing (the old figure had a ponytail): add a simple hair shape in part 4.
+  - Pads were fitted to the old body: leg press seat/back pad, back-extension pad and lying leg curl
+    bench need refitting to the new body in part 5 (fitProps runs on the old shapes).
+  - Turkish get-up floats off the mat; floor and float checks must measure the new skin in part 5.
+  - Muscle glow and labels still use the old body (hidden): part 4.
 - [ ] Part 4
 - [ ] Part 5
 - [ ] Part 6

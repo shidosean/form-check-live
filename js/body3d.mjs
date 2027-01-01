@@ -577,6 +577,7 @@ function draw(spec) {
   useBody(spec.sex);
   const M = pose(spec.J, spec.front);
   props(spec.ex, spec.J, spec.kb || [], spec.fitPoses, spec.sex); const M2 = pose(spec.J, spec.front); muscles(spec.muscles, spec.effort, M2);
+  if (mhWant) useMH(spec);
   const hx = (spec.J.ankle[0] + spec.J.ankle2[0] + spec.J.pelvis[0] * 2) / 4; shadow.position.x = hx; floor.position.x = hx;
   frame(spec.view, spec.bounds, w / h, spec.time || 0);
   renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h); renderer.setScissorTest(true);
@@ -602,5 +603,16 @@ function probeProps(spec) {
   for (const [k, d] of Object.entries(r.parts)) out[k] = +d.toFixed(3);
   return out;
 }
-window.Body3D = { ok: () => init(), draw, probe, probeProps, probeWeights, weightFix };
+// ---------- the MakeHuman body (rebuild branch). Off unless the page sets window.MH_BODY = true before loading.
+let mh = null, mhWant = typeof window !== 'undefined' && window.MH_BODY === true;
+const mhReady = mhWant ? import(new URL('../body/mhpose.js', import.meta.url).href).then(async M => {
+  const b = await M.loadBody(new URL('../body/body.glb', import.meta.url).href); mh = { M, b }; return mh; }).catch(e => { console.error('MakeHuman body failed', e); mhWant = false; }) : Promise.resolve(null);
+function useMH(spec) {
+  if (!mh) return false;
+  if (!mh.b.group.parent) scene.add(mh.b.group);
+  body.visible = false; mh.b.group.visible = true;
+  mh.M.setSex(mh.b, spec.sex === 'f' ? 'f' : 'm'); mh.M.poseBody(mh.b, spec.J, { grip: mh.M.gripFor(spec.ex) });
+  return true;
+}
+window.Body3D = { ok: () => init(), draw, probe, probeProps, probeWeights, weightFix, mhReady: () => mhReady, mhOn: () => !!mh };
 window.dispatchEvent(new Event('body3d-ready'));

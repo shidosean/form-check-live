@@ -4,7 +4,7 @@
 <script type="module" src="../js/body3d.mjs?v=7"></script>
 <script src="../js/figure.js?v=14"></script>
 <script type="module">
-import * as THREE from 'three'; import { loadBody, setSex, poseBody, setCurlSign, setHipK, setLumbar } from './mhpose.js'; { const u = new URLSearchParams(location.search); setCurlSign(+(u.get('cs') || 1)); if (u.get('hk')) setHipK(+u.get('hk')); if (u.get('lb')) setLumbar(+u.get('lb')); }
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js'; import { loadBody, setSex, poseBody, setCurlSign, setHipK, setLumbar } from './mhpose.js'; { const u = new URLSearchParams(location.search); setCurlSign(+(u.get('cs') || 1)); if (u.get('hk')) setHipK(+u.get('hk')); if (u.get('lb')) setLumbar(+u.get('lb')); }
 const q = new URLSearchParams(location.search), mix = +(q.get('mix') || .5), sex = q.get('sex') || 'm', side = q.get('view') === 'side';
 const from = +(q.get('from') || 0), n = +(q.get('n') || 24), COLS = 6, CW = 260, CH = 330;
 while (!window.Body3D) await new Promise(r => setTimeout(r, 50));
@@ -17,7 +17,7 @@ R.setSize(COLS * CW, rows * CH); R.setClearColor(0x15181d); R.setScissorTest(tru
 const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x333340, 1.5));
 const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(3, 5, 4); sc.add(dl);
 const body = await loadBody('body.glb'); setSex(body, sex); sc.add(body.group);
-body.mesh.material = new THREE.MeshStandardMaterial({ color: 0xe9e6e2, roughness: .55 });
+
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: 0x23272e })); floor.rotation.x = -Math.PI / 2; sc.add(floor);
 const mk = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(.025), new THREE.MeshBasicMaterial({ color: 0xff4020 })); sc.add(m); return m; });
 const cam = new THREE.PerspectiveCamera(32, CW / CH, .05, 30);

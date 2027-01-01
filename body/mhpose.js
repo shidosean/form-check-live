@@ -2,24 +2,53 @@
 // App space: x forward, y up, z sideways (side '' is +z, side '2' is -z), metres.
 // MakeHuman space: x is the body's left, y up, z forward. The body's left (.L) is the app's side '2'.
 // Solving happens in MakeHuman space; the body sits in a group turned 90 degrees so it shows in app space.
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const toMH = (p) => new THREE.Vector3(-p[2], p[1], p[0]);          // app point -> MakeHuman space
 const SIDES = [['', 'R'], ['2', 'L']];
 const GRIP = .07;
+// which way each palm faces: 'over' (thumbs in, knuckles up/forward), 'under' (palms up), 'neutral' (palms face in),
+// 'floor' (flat on the floor or a bench), or null (relaxed)
+const UNDER = new Set(['chinup', 'preacher-curl', 'curl', 'kb-curl']);
+const NEUTRAL = new Set(['hammer-curl', 'dips', 'face-pull', 'oh-ext', 'kb-oh-ext', 'kb-goblet-squat', 'kb-goblet-reverse-lunge', 'kb-halo', 'kb-around-the-world',
+  'kb-figure-8', 'kb-clean', 'kb-row', 'kb-gorilla-row', 'kb-suitcase-deadlift', 'kb-suitcase-carry', 'kb-rack-carry', 'kb-front-squat', 'kb-racked-lunge',
+  'kb-press', 'kb-bottoms-up-press', 'kb-push-press', 'kb-clean-press', 'kb-thruster', 'kb-half-kneeling-press', 'kb-floor-press', 'kb-windmill', 'kb-waiter-walk',
+  'kb-turkish-get-up', 'kb-pullover', 'kb-situp', 'kb-dead-bug', 'kb-lateral-lunge', 'kb-cossack-squat', 'kb-side-bend', 'kb-good-morning', 'kb-glute-bridge', 'kb-calf-raise']);
+const FLOOR_IDS = new Set(['pushup', 'plank', 'mountain-climber', 'bench-dip', 'kb-renegade-row']);
+export function gripFor(ex) {
+  if (!ex) return null; const id = ex.id, t = new Set((ex.props || []).map(p => p.t));
+  if (FLOOR_IDS.has(id)) return 'floor';
+  if (UNDER.has(id)) return 'under';
+  if (NEUTRAL.has(id)) return 'neutral';
+  if (t.has('bar') || t.has('pullbar') || t.has('db') || t.has('kb') || t.has('handle') || t.has('cable')) return 'over';
+  return null;
+}
 export let LUMBAR = .25; export const setLumbar = v => { LUMBAR = v; };
 export let HIP_K = .4; export const setHipK = v => { HIP_K = v; };
 export let CURL_SIGN = 1; export const setCurlSign = v => { CURL_SIGN = v; };                             // app side -> MakeHuman side
 
+// read body.glb ourselves (it is our own simple file), so no extra loader library is needed
 export async function loadBody(url) {
-  const gltf = await new GLTFLoader().loadAsync(url);
-  const meta = gltf.parser.json.extras, group = new THREE.Group();
-  group.rotation.y = Math.PI / 2; group.add(gltf.scene);
-  let mesh = null; gltf.scene.traverse(o => { if (o.isSkinnedMesh) mesh = o; });
-  mesh.frustumCulled = false;
-  const bones = {}; for (const b of mesh.skeleton.bones) bones[b.name] = b;
+  const buf = await (await fetch(url)).arrayBuffer(), dv = new DataView(buf);
+  const jlen = dv.getUint32(12, true), g = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jlen))), bin = 20 + jlen + 8;
+  const TA = { 5126: Float32Array, 5123: Uint16Array, 5121: Uint8Array, 5120: Int8Array }, N = { SCALAR: 1, VEC3: 3, VEC4: 4, MAT4: 16 };
+  const acc = (i) => { const a = g.accessors[i], v = g.bufferViews[a.bufferView], T = TA[a.componentType];
+    return { arr: new T(buf.slice(bin + v.byteOffset, bin + v.byteOffset + v.byteLength)), n: N[a.type], norm: !!a.normalized }; };
+  const attr = (i) => { const a = acc(i); return new THREE.BufferAttribute(a.arr, a.n, a.norm); };
+  const pr = g.meshes[0].primitives[0], geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', attr(pr.attributes.POSITION)); geo.setAttribute('normal', attr(pr.attributes.NORMAL));
+  geo.setAttribute('skinIndex', attr(pr.attributes.JOINTS_0)); geo.setAttribute('skinWeight', attr(pr.attributes.WEIGHTS_0));
+  geo.setIndex(attr(pr.indices));
+  geo.morphAttributes.position = [attr(pr.targets[0].POSITION)]; geo.morphAttributes.normal = [attr(pr.targets[0].NORMAL)];
+  geo.morphTargetsRelative = true;
+  const meta = g.extras, bones = {}, list = meta.bones.map(b => { const bone = new THREE.Bone(); bone.name = b; bones[b] = bone; return bone; });
+  meta.bones.forEach((b, i) => { const p = meta.parents[i]; if (p) bones[p].add(bones[b]); });
+  const mesh = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xe9e6e2, roughness: .55 }));
+  mesh.morphTargetInfluences = [0]; mesh.frustumCulled = false;
+  const skel = new THREE.Skeleton(list), root = bones[meta.bones[meta.parents.indexOf(null)]];
+  const group = new THREE.Group(), inner = new THREE.Group(); inner.add(root, mesh); group.add(inner); group.rotation.y = Math.PI / 2;
+  mesh.bind(skel);
   const body = { group, mesh, bones, meta, sex: null };
   setSex(body, 'm');
   return body;
@@ -51,7 +80,7 @@ function frameRot(a, b, a2, b2) {
 }
 const perp = (v, axis) => v.clone().sub(axis.clone().multiplyScalar(v.dot(axis))).normalize();
 
-export function poseBody(body, Japp) {
+export function poseBody(body, Japp, opts = {}) {
   const { bones, H0, parent } = body, J = {}; for (const k in Japp) J[k] = toMH(Japp[k]);
   const W = {}, P = {};
   const rest = (b) => H0[b];
@@ -113,14 +142,49 @@ export function poseBody(body, Japp) {
     const armNow = J['elbow' + s].clone().sub(P[ua]).normalize();
     const lift = Math.max(0, Math.min(1, (armNow.dot(upN) + .3) / 1.3));   // 0 arm hanging, 1 straight overhead
     const full = new THREE.Quaternion().setFromUnitVectors(armRest, armNow);
-    const qc = new THREE.Quaternion().slerp(full, .12 * lift), qs = new THREE.Quaternion().slerp(full, .18 * lift);
-    W[cl] = qc.clone().multiply(W.spine01);
-    place(so); W[so] = qs.clone().multiply(W[cl]);
-    place(ua);
+    // if the hand can't reach its target, the shoulder blade reaches further toward it (up to a point)
+    const reachLen = rest('lowerarm01_' + X).distanceTo(rest(ua)) + rest('wrist_' + X).distanceTo(rest('lowerarm01_' + X));
+    const handT = J['hand' + s].clone().sub(J['hand' + s].clone().sub(J['elbow' + s]).normalize().multiplyScalar(GRIP));
+    const toHand = new THREE.Quaternion().setFromUnitVectors(armRest, handT.clone().sub(P[ua]).normalize());
+    let extra = 0;
+    for (let it = 0; it < 6; it++) {
+      const qc = new THREE.Quaternion().slerp(full, .12 * lift).multiply(new THREE.Quaternion().slerp(toHand, extra * .4));
+      const qs = new THREE.Quaternion().slerp(full, .18 * lift).multiply(new THREE.Quaternion().slerp(toHand, extra * .6));
+      W[cl] = qc.clone().multiply(W.spine01);
+      place(so); W[so] = qs.clone().multiply(W[cl]);
+      place(ua);
+      if (handT.distanceTo(P[ua]) <= reachLen * .995 || extra >= .3) break;
+      extra += .06;
+    }
     // the app's hand point is the grip (middle of the palm): aim the wrist a palm's length short of it
-    const fore = J['hand' + s].clone().sub(J['elbow' + s]).normalize(), wristT = J['hand' + s].clone().sub(fore.multiplyScalar(GRIP));
+    const fore = J['hand' + s].clone().sub(J['elbow' + s]).normalize();
+    // flat hand (push-up, plank, bench dip): palm on the surface, fingers forward, wrist just behind and above the hand point
+    const flat = opts.grip === 'floor', fwdH = new THREE.Vector3(0, 0, 1).applyQuaternion(W.root); fwdH.y = 0; fwdH.normalize();
+    const wristT = flat ? J['hand' + s].clone().sub(fwdH.clone().multiplyScalar(.06)).add(new THREE.Vector3(0, .03, 0)) : J['hand' + s].clone().sub(fore.multiplyScalar(GRIP));
     const qf = limb(ua, 'lowerarm01_' + X, 'wrist_' + X, 'upperarm02_' + X, 'lowerarm02_' + X, wristT, J['elbow' + s]);
     W['wrist_' + X] = qf.clone();
+    // grip: roll the forearm so the palm faces the right way (most of the turn in the lower forearm, like a real one)
+    const g = opts.grip;
+    if (g) {
+      const la1 = 'lowerarm01_' + X, la2 = 'lowerarm02_' + X, wr = 'wrist_' + X;
+      const f = P[wr].clone().sub(P[la1]).normalize();
+      const across = rest('finger5-1_' + X).clone().sub(rest('finger2-1_' + X)).applyQuaternion(W[wr]);
+      const other = X === 'L' ? 'R' : 'L', outward = rest(ua).clone().sub(rest('upperarm01_' + other)).applyQuaternion(W.spine01).normalize();
+      const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(W.spine01), upb = new THREE.Vector3(0, 1, 0).applyQuaternion(W.spine01);
+      let want = g === 'under' ? outward.clone().negate() : g === 'neutral' ? fwd.clone().add(upb).negate() : outward.clone();
+      const c = perp(across, f), d = perp(want, f);
+      if (c.lengthSq() > .5 && d.lengthSq() > .5) {
+        let th = Math.atan2(new THREE.Vector3().crossVectors(c, d).dot(f), c.dot(d));
+        const r1 = new THREE.Quaternion().setFromAxisAngle(f, th / 3), r = new THREE.Quaternion().setFromAxisAngle(f, th);
+        W[la1] = r1.clone().multiply(W[la1]); place(la2); W[la2] = r.clone().multiply(W[la2]); place(wr); W[wr] = r.clone().multiply(W[wr]);
+      }
+      if (g === 'floor') {   // bend the wrist back so the hand lies flat
+        const fing = rest('finger3-1_' + X).clone().sub(rest('wrist_' + X)), acr = rest('finger5-1_' + X).clone().sub(rest('finger2-1_' + X));
+        const fwdB = new THREE.Vector3(0, 0, 1).applyQuaternion(W.root); fwdB.y = 0; fwdB.normalize();
+        const out2 = rest(ua).clone().sub(rest('upperarm01_' + other)); out2.y = 0; out2.normalize();
+        W[wr] = frameRot(fing, acr, fwdB, out2);
+      }
+    }
   }
   for (const [s, X] of SIDES) {
     // hip rhythm: the glute (pelvis bone) follows the thigh part of the way, so a deep hip bend
@@ -144,7 +208,7 @@ export function poseBody(body, Japp) {
     const ax = across.applyQuaternion(W['wrist_' + X]).multiplyScalar(X === 'L' ? 1 : -1).multiplyScalar(CURL_SIGN);
     for (let f = 1; f <= 5; f++) for (let j = 1; j <= 3; j++) {
       const b = `finger${f}-${j}_${X}`; if (!bones[b]) continue; place(b);
-      const ang = (f === 1 ? [.1, .2, .2] : [.35, .45, .35])[j - 1] * (body.curl ?? 1);
+      const gc = opts.grip === 'floor' ? .25 : opts.grip ? 2.5 : 1, ang = (f === 1 ? [.3, .35, .3] : [.35, .45, .35])[j - 1] * gc * (f === 1 && opts.grip && opts.grip !== 'floor' ? .9 : 1);
       W[b] = new THREE.Quaternion().setFromAxisAngle(ax, ang).multiply(W[parent[b]]);
     }
   }
