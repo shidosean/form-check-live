@@ -82,7 +82,7 @@ const perp = (v, axis) => v.clone().sub(axis.clone().multiplyScalar(v.dot(axis))
 
 export function poseBody(body, Japp, opts = {}) {
   const { bones, H0, parent } = body, J = {}; for (const k in Japp) J[k] = toMH(Japp[k]);
-  const W = {}, P = {};
+  const W = {}, P = {}, moved = new Set();
   const rest = (b) => H0[b];
   const place = (b) => { const p = parent[b]; P[b] = P[p].clone().add(H0[b].clone().sub(H0[p]).applyQuaternion(W[p])); };
   const setW = (b, q) => { W[b] = q; };
@@ -98,6 +98,15 @@ export function poseBody(body, Japp, opts = {}) {
   const upW = up.clone().normalize(), leanQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), upW);
   const back = new THREE.Quaternion().slerp(leanQ, LUMBAR).invert();
   W.root = back.clone().multiply(Wt); P.root = J.pelvis.clone().sub(hipC0.clone().sub(rest('root')).applyQuaternion(W.root));
+  if (opts.dy) P.root.y += opts.dy;              // lifts or lowers the whole body onto the floor (measured on the skin)
+  // feet on the floor: settle each foot by its own skin (opts.flift), and if a leg is too short to reach its foot, drop the hips
+  for (const [s] of SIDES) if (opts.flift && opts.flift[s]) { J['ankle' + s].y += opts.flift[s]; J['toe' + s].y += opts.flift[s]; }
+  { let drop = 0; const sideN = side.clone().normalize();
+    for (const [s, X] of SIDES) { if (J['ankle' + s].y > .2) continue;
+      const hip = J.pelvis.clone().add(sideN.clone().multiplyScalar((X === 'L' ? 1 : -1) * rest('upperleg01_L').distanceTo(rest('upperleg01_R')) / 2));
+      const len = (rest('lowerleg01_' + X).distanceTo(rest('upperleg01_' + X)) + rest('foot_' + X).distanceTo(rest('lowerleg01_' + X))) * .985;
+      const d = hip.distanceTo(J['ankle' + s]); if (d > len) drop = Math.max(drop, d - len); }
+    P.root.y -= drop; }
   const lumb = new THREE.Quaternion().slerp(leanQ, LUMBAR / 5);
   // shoulders can twist against the hips (windmill, halo): spread it over the five spine bones
   const upN = up.clone().normalize(), hs = perp(side, upN), ss = perp(J.sh2.clone().sub(J.sh), upN);
@@ -161,6 +170,8 @@ export function poseBody(body, Japp, opts = {}) {
     // flat hand (push-up, plank, bench dip): palm on the surface, fingers forward, wrist just behind and above the hand point
     const flat = opts.grip === 'floor', fwdH = new THREE.Vector3(0, 0, 1).applyQuaternion(W.root); fwdH.y = 0; fwdH.normalize();
     const wristT = flat ? J['hand' + s].clone().sub(fwdH.clone().multiplyScalar(.06)).add(new THREE.Vector3(0, .03, 0)) : J['hand' + s].clone().sub(fore.multiplyScalar(GRIP));
+    if (opts.lift && opts.lift[s]) wristT.y += opts.lift[s];
+    if (opts.hoff && opts.hoff[s]) wristT.add(toMH(opts.hoff[s]));   // measured on the skin: puts the middle of the fist on the handle
     const qf = limb(ua, 'lowerarm01_' + X, 'wrist_' + X, 'upperarm02_' + X, 'lowerarm02_' + X, wristT, J['elbow' + s]);
     W['wrist_' + X] = qf.clone();
     // grip: roll the forearm so the palm faces the right way (most of the turn in the lower forearm, like a real one)
@@ -193,7 +204,9 @@ export function poseBody(body, Japp, opts = {}) {
     place(pv); W[pv] = W.root.clone(); place(ul);
     limb(ul, ...args);
     const thighTurn = W[ul].clone().multiply(W.root.clone().invert());
+    const hipAt = P[ul].clone();
     W[pv] = new THREE.Quaternion().slerp(thighTurn, HIP_K).multiply(W.root); place(ul);
+    P[ul] = hipAt; moved.add(ul);                       // the glute turns, the hip joint stays where it was
     limb(ul, ...args);
     // foot: point the toes where the app's toe is, keeping the sole flat to the shin's turn
     const f = 'foot_' + X, t = 'toe1-1_' + X;
@@ -220,6 +233,8 @@ export function poseBody(body, Japp, opts = {}) {
     const bone = bones[b], p = parent[b];
     if (!p) { bone.position.copy(P[b]); bone.quaternion.copy(W[b]); }
     else bone.quaternion.copy(W[p].clone().invert().multiply(W[b]));
+    if (p && moved.has(b)) bone.position.copy(P[b].clone().sub(P[p]).applyQuaternion(W[p].clone().invert()));
+    else if (p) bone.position.copy(H0[b]).sub(H0[p]);
   }
   body.group.updateMatrixWorld(true);
   return { P, J };

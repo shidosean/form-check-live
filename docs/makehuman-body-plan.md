@@ -68,6 +68,24 @@ Progress
     bench need refitting to the new body in part 5 (fitProps runs on the old shapes).
   - Turkish get-up floats off the mat; floor and float checks must measure the new skin in part 5.
   - Muscle glow and labels still use the old body (hidden): part 4.
+- Alignment pass (2 Jan 2027, asked for after part 3; covers most of part 5):
+  every check now measures the new body's real skin. body3d's pose() returns the new skin split into
+  the old part names (hand, fore, upper, delt, torso, hipB, thigh, knee, shin, ankleB, foot, head,
+  neck), so the floor, floating, equipment, weight and pad-fitting code all work on it unchanged.
+  Corrections measured on the skin each frame (mhPose, up to 9 passes, best pass kept):
+  - feet: hips drop when a leg is too short to reach its foot; each standing foot settles on the floor
+  - lying moves (hips or shoulders at 13-14 cm in the app's data): back set onto the floor
+  - benches and seats: hips, thighs, back and head set onto the pad top (never shins or feet)
+  - fists: wrist target moved until the middle of the fist is on the handle (damped, 0.55 per pass)
+  - free weights (bar, dumbbells, kettlebells, handles, cables) are drawn in the real hand; fixed bars
+    (pull-up bar, dip rails) stay put and the body moves to them; on dip rails the hand sits on top
+  - hands never sink into the floor
+  - pads the body leans on (machine back pads, rollers, preacher pad, back-extension pad) move in to
+    touch it, then a normal fit pass checks nothing sinks in
+  Results, all 90 moves, both bodies: floor 0, floating 0, inside equipment 0, inside weights 0,
+  every hand within 3 cm of its grip, every pad in contact. Weights move at most 8 cm to reach the
+  shorter new arms. Check scripts: body/mh_*.py (run against the branch on port 8771 with ?mh=1).
+  At changeover: bump WF_VER in figure.js (cached weight fixes were made for the old body).
 - [ ] Part 4
 - [ ] Part 5
 - [ ] Part 6

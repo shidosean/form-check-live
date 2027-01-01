@@ -207,7 +207,7 @@ function staticProps(ex) {
         for (const m of [post, arm, foot]) { m.userData.fixed = true; g.add(m); } } }
     if (p.t === 'thighpad') { const c = cyl(.05, .4, pad); c.rotation.x = Math.PI / 2; c.position.set(p.x, p.y, 0); g.add(c); }
     if (p.t === 'preacher') { const m = new Mesh(new BoxGeometry(.3, .06, .4), pad); m.position.set(p.x - .035, p.y - .13, 0); m.rotation.z = .78; g.add(m); }
-    if (p.t === 'hyper') { const m = new Mesh(new BoxGeometry(.13, .1, .36), pad); m.position.set(p.x - .002, p.y - .2, 0); m.rotation.z = .75; m.userData.fixed = true; g.add(m); const l = box(p.x + .005, p.x + .045, 0, p.y - .24, .03, steel); l.userData.fixed = true; g.add(l); /* just below the hip bones, along the front of the thighs */
+    if (p.t === 'hyper') { const m = new Mesh(new BoxGeometry(.13, .1, .36), pad); m.position.set(p.x - .002, p.y - .2, 0); m.rotation.z = .75; m.userData.fixed = !mhWant; g.add(m); const l = box(p.x + .005, p.x + .045, 0, p.y - .24, .03, steel); l.userData.fixed = true; g.add(l); /* just below the hip bones, along the front of the thighs */
       if (p.ankle) {   /* ankle roller on the back of the lower calves, footplate under the balls of the feet, frame on the floor */
         const [ax, ay] = p.ankle, r = cyl(.045, .4, pad); r.rotation.x = Math.PI / 2; r.position.set(ax - .05, ay + .07, 0); g.add(r);
         const fp = new Mesh(new BoxGeometry(.03, .16, .42), steel); fp.position.set(ax + .09, ay - .09, 0); fp.rotation.z = .9; g.add(fp);
@@ -224,7 +224,7 @@ function staticProps(ex) {
 const bodies = {};
 // switch the figure between the male and female body (the female one is built the first time it is asked for)
 function useBody(sex) {
-  const k = sex === 'f' ? 'f' : 'm';
+  const k = sex === 'f' ? 'f' : 'm'; curSex = k;
   if (!bodies[k]) bodies[k] = buildBody(k === 'f' ? 1 : 0);
   if (body !== bodies[k]) { scene.remove(body); body = bodies[k]; scene.add(body); }
 }
@@ -258,6 +258,10 @@ function init() {
 // ---------- pose the body from 3D joints J
 const tmp = V(), tmp2 = V();
 function pose(J, front) {
+  if (mh) return mhPose(J);
+  return oldPose(J, front);
+}
+function oldPose(J, front) {
   const M = body.userData.M, f = P3(front);
   for (const s of ['', '2']) {
     const hip = P3(J['hip' + s]), kn = P3(J['knee' + s]), an = P3(J['ankle' + s]), toe = P3(J['toe' + s]);
@@ -321,7 +325,7 @@ function buildDyn(ex) {
   });
   return out;
 }
-function props(ex, J, kb, fitPoses, sex) {
+function props(ex, J, kb, fitPoses, sex) { curEx = ex;
   let c = propCache.get(ex.id); if (!c) { c = { st: staticProps(ex), dyn: buildDyn(ex), fit: {} }; c.st.traverse(o => { if (o.isMesh) o.userData.base = o.position.clone(); }); propCache.set(ex.id, c); }
   const k = sex === 'f' ? 'f' : 'm';
   const tag = fitPoses && fitPoses.tag || k; if ((!c.fit[k] || c.fitTag?.[k] !== tag) && fitPoses && fitPoses.length) { c.fit[k] = fitProps(c.st, fitPoses); (c.fitTag = c.fitTag || {})[k] = tag; c.fitFor = null; }
@@ -329,15 +333,15 @@ function props(ex, J, kb, fitPoses, sex) {
   if (propRoot.userData.id !== ex.id) { propRoot.clear(); propRoot.add(c.st); for (const d of c.dyn) for (const o of d.objs) propRoot.add(o); propRoot.userData.id = ex.id; }
   const mid = (a, b) => P3(a).lerp(P3(b), .5); let kbi = 0;
   for (const { p, objs } of c.dyn) {
-    if (p.t === 'bar') { const m = mid(J.hand, J.hand2); m.z = 0; objs[0].position.copy(m); }
-    if (p.t === 'db') ['hand', 'hand2'].forEach((h, k) => { objs[k].position.copy(P3(J[h])); objs[k].quaternion.setFromUnitVectors(V(0, 1, 0), dbAxis(p, J, h, ex.view === 'front')); });
-    if (p.t === 'kb') { const k = kb.filter(q => q.p === p)[0] || kb[kbi]; kbi++; if (!k) continue; const { bell, base, ring } = objs[0].userData, cc = P3(k.c), hd = P3(k.h);
+    if (p.t === 'bar') { const m = mid(J.hand, J.hand2).add(rOf(J, 'both')); m.z = 0; objs[0].position.copy(m); }
+    if (p.t === 'db') ['hand', 'hand2'].forEach((h, k) => { objs[k].position.copy(P3(J[h]).add(rOf(J, h))); objs[k].quaternion.setFromUnitVectors(V(0, 1, 0), dbAxis(p, J, h, ex.view === 'front')); });
+    if (p.t === 'kb') { const k = kb.filter(q => q.p === p)[0] || kb[kbi]; kbi++; if (!k) continue; const { bell, base, ring } = objs[0].userData, kr = rOf(J, p.one ? (p.at || 'hand') : 'both'), cc = P3(k.c).add(kr), hd = P3(k.h).add(kr);
       bell.position.copy(cc); base.position.copy(cc).add(V(0, -.08, 0)); base.visible = !p.bu; ring.position.copy(hd).lerp(cc, .42); const dd = cc.clone().sub(hd); ring.rotation.set(0, 0, Math.atan2(dd.y, dd.x) + Math.PI / 2); }
-    if (p.t === 'handle') ['hand', 'hand2'].forEach((h, k) => objs[k].position.copy(P3(J[h])));
+    if (p.t === 'handle') ['hand', 'hand2'].forEach((h, k) => objs[k].position.copy(P3(J[h]).add(rOf(J, h))));
     if (p.t === 'roll') { objs[0].position.copy(P3(J.ankle)); objs[0].position.z = 0; }
     if (p.t === 'footplate') { const a = P3(J.ankle); objs[0].position.set(a.x + .04, a.y, 0); }
     if (p.t === 'cable' && p.from_) { const a = V(p.from_[0], p.from_[1], 0), hs = p.handle === 'bar' ? ['hand'] : ['hand', 'hand2'];
-      hs.forEach((h, k) => { const b = P3(J[h]); if (p.handle === 'bar') b.z = 0; place(objs[k], a, b, V(1, 0, 0)); if (p.handle === 'bar') objs[hs.length].position.copy(b); }); }
+      hs.forEach((h, k) => { const b = P3(J[h]).add(rOf(J, p.handle === 'bar' ? 'both' : h)); if (p.handle === 'bar') b.z = 0; place(objs[k], a, b, V(1, 0, 0)); if (p.handle === 'bar') objs[hs.length].position.copy(b); }); }
   }
 }
 
@@ -355,17 +359,17 @@ const GRIP = new Set(['hand', 'hand2', 'wrist', 'wrist2']), _q2 = V();
 function weightShapes(ex, J, kb, front) {
   const out = [], c = propCache.get(ex.id); if (!c) return out; let kbi = 0;
   for (const { p, objs } of c.dyn) {
-    if (p.t === 'bar') { const m = P3(J.hand).lerp(P3(J.hand2), .5), f = front ? V(front[0], front[1], 0).normalize() : V(1, 0, 0);
+    if (p.t === 'bar') { const m = P3(J.hand).lerp(P3(J.hand2), .5).add(rOf(J, 'both')), f = front ? V(front[0], front[1], 0).normalize() : V(1, 0, 0);
       // the bar belongs on the side of the body it is held on: in front (deadlift, row, curl, bench) or behind (back squat)
       const side = V(m.x, m.y, 0).sub(P3(J.chest).setZ(0)).dot(f) < -.02 ? -1 : 1;
       out.push({ kind: 'line', c: V(m.x, m.y, 0), r: .024, u: f.multiplyScalar(side), hands: ['hand', 'hand2'], skip: GRIP }); }
-    if (p.t === 'db') ['hand', 'hand2'].forEach(h => { const hc = P3(J[h]), ax = dbAxis(p, J, h, ex.view === 'front').multiplyScalar(.085), skip = new Set([h, h === 'hand' ? 'wrist' : 'wrist2']);
+    if (p.t === 'db') ['hand', 'hand2'].forEach(h => { const hc = P3(J[h]).add(rOf(J, h)), ax = dbAxis(p, J, h, ex.view === 'front').multiplyScalar(.085), skip = new Set([h, h === 'hand' ? 'wrist' : 'wrist2']);
       for (const sg of [1, -1]) out.push({ kind: 'sphere', c: hc.clone().addScaledVector(ax, sg), r: .05, hands: [h], skip, pair: h }); });   /* two heads; the thin handle sits in the hand */
     if (p.t === 'kb') { const k = kb.filter(q => q.p === p)[0] || kb[kbi]; kbi++; if (!k) continue; const at = p.at || 'hand';
       const hands = p.one ? [at] : ['hand', 'hand2'], skip = new Set(GRIP); if (p.one) { skip.add(at === 'hand' ? 'fore' : 'fore2'); }
       if (p.horns || !p.one) { skip.add('fore'); skip.add('fore2'); }
       if (k.rack > .5) { const sx = at === 'hand' ? '' : '2'; ['torso', 'upper' + sx, 'delt' + sx, 'fore' + sx, 'elbow' + sx].forEach(n => skip.add(n)); }   /* a racked bell rests on the arm and chest */
-      out.push({ kind: 'sphere', c: P3(k.c), r: .083, hands, skip, floor: !!p.floor }); }
+      out.push({ kind: 'sphere', c: P3(k.c).add(rOf(J, p.one ? at : 'both')), r: .083, hands, skip, floor: !!p.floor }); }
   }
   return out;
 }
@@ -396,7 +400,7 @@ function weightHits(M, shapes, step = 2) {
   return hits;
 }
 // the shift for each hand that moves the weights clear of the body (a few rounds, smallest move)
-function weightFix(spec) {
+function weightFix(spec) { curEx = spec.ex;
   if (!init()) return null;
   useBody(spec.sex); props(spec.ex, spec.J, spec.kb || []);
   const M = pose(spec.J, spec.front), total = {};
@@ -455,7 +459,7 @@ function weightFix(spec) {
   return out;
 }
 // test helper: deepest a body part sits inside any weight, in metres
-function probeWeights(spec) {
+function probeWeights(spec) { curEx = spec.ex;
   if (!init()) return null;
   useBody(spec.sex); props(spec.ex, spec.J, spec.kb || []);
   const M = pose(spec.J, spec.front), hits = weightHits(M, weightShapes(spec.ex, spec.J, spec.kb || [], spec.front), 1), out = {};
@@ -489,6 +493,20 @@ function penetration(M, solids, step = 3) {
   }
   return { need, parts, spread };
 }
+function fitSnug(st, poses) {
+  const solids = solidsOf(st).filter(sd => !sd.o.userData.fixed && sd.o.material === pad).filter(sd => { const { ax, n } = padNormal(sd.o); return !(ax.y === 1 && n.y > .85); });
+  const best = solids.map(() => ({ g: 1e9, dir: null })), q = V();
+  for (const ps of poses) { const M = pose(ps.J, ps.front);
+    solids.forEach((sd, si) => { const sc = sd.o.getWorldScale(V()), rot = sd.o.getWorldQuaternion(new Quaternion()), bb = sd.bb;
+      for (const m of Object.values(M)) { const a = m.geometry.attributes.position;
+        for (let i = 0; i < a.count; i += 2) { q.set(a.getX(i), a.getY(i), a.getZ(i)).applyMatrix4(sd.inv);
+          const c = q.clone().clamp(bb.min, bb.max), dl = q.clone().sub(c).multiply(sc), g = dl.length();
+          if (g < best[si].g) { best[si].g = g; best[si].dir = dl.applyQuaternion(rot); } } } }); }
+  const out = new Map();
+  solids.forEach((sd, si) => { const { g, dir } = best[si]; if (g > .008 && g < .12 && dir) out.set(sd.o, dir.normalize().multiplyScalar(g - .003)); });
+  if (window.MH_TRACE) console.log('snug', curEx && curEx.id, solids.length, JSON.stringify(best.map(b => +b.g.toFixed(3))));
+  return out;
+}
 // fit in up to three rounds: each round measures what is still inside and moves / trims a bit more
 function fitProps(st, poses) {
   st.traverse(o => { if (o.isMesh) { o.position.copy(o.userData.base); o.scale.copy(o.userData.baseScale || o.scale); o.userData.baseScale = o.scale.clone(); } });
@@ -497,6 +515,11 @@ function fitProps(st, poses) {
     const step = fitRound(st, poses, round === 0); if (!step.size && !step.scales.size) break;
     for (const [o, w] of step) { o.position.add(w); total.set(o, (total.get(o) || V()).add(w)); }
     for (const [o, [ax, k]] of step.scales) { o.scale[ax] *= k; const t = total.scales.get(o); total.scales.set(o, [ax, (t ? t[1] : 1) * k]); }
+  }
+  if (mh) {   // new body: pads it leans on (back pads, rollers, the preacher pad) move in until they touch it, then check nothing sinks in
+    const sn = fitSnug(st, poses); for (const [o, w] of sn) { o.position.add(w); total.set(o, (total.get(o) || V()).add(w)); }
+    for (let round = 0; round < 2; round++) { const step = fitRound(st, poses, false); if (!step.size) break;
+      for (const [o, w] of step) { o.position.add(w); total.set(o, (total.get(o) || V()).add(w)); } }
   }
   st.traverse(o => { if (o.isMesh) { o.position.copy(o.userData.base); o.scale.copy(o.userData.baseScale); } });
   return total;
@@ -571,13 +594,13 @@ function frame(view, bounds, aspect, time = 0) {
 }
 
 // spec: { ctx, W, H, dpr, ex, J, front, view, bounds, muscles, effort, kb, time, sex ('m' or 'f') }
-function draw(spec) {
+function draw(spec) { curEx = spec.ex;
   if (!init()) return null;
   const { ctx, W, H, dpr } = spec, w = Math.min(MAX, Math.round(W * dpr)), h = Math.min(MAX, Math.round(H * dpr));
   useBody(spec.sex);
   const M = pose(spec.J, spec.front);
-  props(spec.ex, spec.J, spec.kb || [], spec.fitPoses, spec.sex); const M2 = pose(spec.J, spec.front); muscles(spec.muscles, spec.effort, M2);
-  if (mhWant) useMH(spec);
+  props(spec.ex, spec.J, spec.kb || [], spec.fitPoses, spec.sex); const M2 = pose(spec.J, spec.front); if (!mh) muscles(spec.muscles, spec.effort, M2);
+  if (mh) mhShow();
   const hx = (spec.J.ankle[0] + spec.J.ankle2[0] + spec.J.pelvis[0] * 2) / 4; shadow.position.x = hx; floor.position.x = hx;
   frame(spec.view, spec.bounds, w / h, spec.time || 0);
   renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h); renderer.setScissorTest(true);
@@ -588,7 +611,7 @@ function draw(spec) {
 }
 
 // test helper: lowest and highest point of each body part, in metres (floor = 0)
-function probe(spec) {
+function probe(spec) { curEx = spec.ex;
   if (!init()) return null;
   useBody(spec.sex); const M = pose(spec.J, spec.front), out = {}, bx = new Box3();
   body.updateMatrixWorld(true);
@@ -596,7 +619,7 @@ function probe(spec) {
   return out;
 }
 // test helper: how deep each body part sinks into the fixed equipment (after fitting), in metres
-function probeProps(spec) {
+function probeProps(spec) { curEx = spec.ex;
   if (!init()) return null;
   useBody(spec.sex); props(spec.ex, spec.J, [], spec.fitPoses, spec.sex);
   const M = pose(spec.J, spec.front), r = penetration(M, solidsOf(propCache.get(spec.ex.id).st), 3), out = {};
@@ -604,15 +627,144 @@ function probeProps(spec) {
   return out;
 }
 // ---------- the MakeHuman body (rebuild branch). Off unless the page sets window.MH_BODY = true before loading.
-let mh = null, mhWant = typeof window !== 'undefined' && window.MH_BODY === true;
+let mh = null, mhWant = typeof window !== 'undefined' && (window.MH_BODY === true || /[?&]mh=1\b/.test(location.search)), curEx = null, curSex = 'm';
 const mhReady = mhWant ? import(new URL('../body/mhpose.js', import.meta.url).href).then(async M => {
   const b = await M.loadBody(new URL('../body/body.glb', import.meta.url).href); mh = { M, b }; return mh; }).catch(e => { console.error('MakeHuman body failed', e); mhWant = false; }) : Promise.resolve(null);
-function useMH(spec) {
-  if (!mh) return false;
-  if (!mh.b.group.parent) scene.add(mh.b.group);
-  body.visible = false; mh.b.group.visible = true;
-  mh.M.setSex(mh.b, spec.sex === 'f' ? 'f' : 'm'); mh.M.poseBody(mh.b, spec.J, { grip: mh.M.gripFor(spec.ex) });
-  return true;
+// the new body's skin, split into the same named parts as the old body, so every check and fit measures the real skin
+function mhPartsInit() {
+  const mesh = mh.b.mesh, geo = mesh.geometry, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, n = geo.attributes.position.count;
+  const names = mh.b.meta.bones, H = mh.b.H0, side = b => (b.endsWith('_R') ? '' : b.endsWith('_L') ? '2' : null);
+  const near = (p, b, r) => p.distanceTo(H[b]) < r;
+  const rest = new Vector3(), lists = {};
+  for (let i = 0; i < n; i++) {
+    let bi = 0, bw = -1; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } }
+    const b = names[bi], s = side(b); rest.fromBufferAttribute(geo.attributes.position, i);
+    let part = 'torso';
+    if (b === 'head' || b.startsWith('neck')) part = b === 'head' ? 'head' : 'neck';
+    else if (s === null) part = 'torso';
+    else { const X = b.slice(-1);
+      if (b.startsWith('pelvis')) part = 'hipB' + s;
+      else if (b.startsWith('clavicle') || b.startsWith('shoulder')) part = 'delt' + s;
+      else if (b.startsWith('upperarm')) part = near(rest, 'lowerarm01_' + X, .05) ? 'elbow' + s : 'upper' + s;
+      else if (b.startsWith('lowerarm')) part = near(rest, 'lowerarm01_' + X, .04) ? 'elbow' + s : near(rest, 'wrist_' + X, .035) ? 'wrist' + s : 'fore' + s;
+      else if (b.startsWith('wrist') || b.startsWith('finger')) part = near(rest, 'wrist_' + X, .03) ? 'wrist' + s : 'hand' + s;
+      else if (b.startsWith('upperleg')) part = near(rest, 'lowerleg01_' + X, .06) ? 'knee' + s : 'thigh' + s;
+      else if (b.startsWith('lowerleg')) part = near(rest, 'lowerleg01_' + X, .05) ? 'knee' + s : near(rest, 'foot_' + X, .05) ? 'ankleB' + s : 'shin' + s;
+      else if (b.startsWith('foot') || b.startsWith('toe')) part = 'foot' + s;
+    }
+    (lists[part] = lists[part] || []).push(i);
+  }
+  mh.parts = {}; for (const [k, idx] of Object.entries(lists)) {
+    const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(new Float32Array(idx.length * 3), 3));
+    const m = new Mesh(g); m.userData.idx = idx; mh.parts[k] = m; }
 }
-window.Body3D = { ok: () => init(), draw, probe, probeProps, probeWeights, weightFix, mhReady: () => mhReady, mhOn: () => !!mh };
+function mhSkin() {
+  const mesh = mh.b.mesh, v = new Vector3(), low = {};
+  for (const [k, m] of Object.entries(mh.parts)) {
+    const a = m.geometry.attributes.position, idx = m.userData.idx; let lo = 1e9;
+    for (let j = 0; j < idx.length; j++) { mesh.getVertexPosition(idx[j], v); v.applyMatrix4(mesh.matrixWorld); a.setXYZ(j, v.x, v.y, v.z); if (v.y < lo) lo = v.y; }
+    a.needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); low[k] = lo;
+  }
+  return low;
+}
+// moves where the body rests on the floor or a mat (nothing else holds it up): after posing, measure the skin and
+// set the body down so its lowest point touches the floor, and lift any hand that sinks into it
+const HELD = new Set(['hyper', 'pullbar', 'thighpad', 'preacher', 'footplate', 'rail']);
+const onFloor = ex => !!ex && !(ex.props || []).some(q => 'x0' in q || HELD.has(q.t));
+// benches and seats the body rests on (pads whose top faces up), at their designed spots
+const supCache = new Map();
+// which way a pad's face points: along its thinnest side
+function padNormal(o) { o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox, sc = o.getWorldScale(V()), sz = bb.max.clone().sub(bb.min).multiply(sc);
+  const ax = sz.x <= sz.y && sz.x <= sz.z ? V(1, 0, 0) : sz.y <= sz.z ? V(0, 1, 0) : V(0, 0, 1); return { ax, n: ax.clone().applyQuaternion(o.getWorldQuaternion(new Quaternion())) }; }
+function supportsOf(ex) {
+  if (!ex) return []; let s = supCache.get(ex.id); if (s) return s;
+  const g = staticProps(ex); g.updateMatrixWorld(true); s = [];
+  g.traverse(o => { if (!o.isMesh || o.material !== pad) return; const { ax, n } = padNormal(o), up = ax.y === 1 ? n : V(0, 0, 0);
+    if (up.y > .85) { o.geometry.computeBoundingBox(); s.push({ bb: o.geometry.boundingBox, inv: o.matrixWorld.clone().invert(), sc: o.getWorldScale(V()) }); } });
+  supCache.set(ex.id, s); return s;
+}
+function palmOf(m) { const a = m.geometry.attributes.position, c = V(); for (let i = 0; i < a.count; i++) c.add(V(a.getX(i), a.getY(i), a.getZ(i))); return c.multiplyScalar(1 / a.count); }
+// gap between the body (not hands or feet) and the top of each support under it
+function supportGap(ex) {
+  let gap = 1e9; const q = V();
+  for (const sp of supportsOf(ex)) for (const [k, m] of Object.entries(mh.parts)) { if (!/^(torso|hipB|thigh|delt|head|neck)/.test(k)) continue;   // hips, thighs, back and head rest on a bench; feet and shins only stand on it
+    const a = m.geometry.attributes.position;
+    for (let i = 0; i < a.count; i += 2) { q.set(a.getX(i), a.getY(i), a.getZ(i)).applyMatrix4(sp.inv); const bb = sp.bb;
+      if (q.x < bb.min.x || q.x > bb.max.x || q.z < bb.min.z || q.z > bb.max.z || q.y < bb.min.y) continue;
+      const g = (q.y - bb.max.y) * sp.sc.y; if (g < gap) gap = g; } }
+  return gap;
+}
+function mhPose(J) {
+  if (!mh.parts) mhPartsInit();
+  mh.M.setSex(mh.b, curSex);
+  const grip = mh.M.gripFor(curEx), floor = (curEx && (curEx.props || []).some(q => q.t === 'mat')) ? .012 : 0;
+  mh.M.poseBody(mh.b, J, { grip }); let low = mhSkin();
+  const handK = k => /^(hand|wrist)/.test(k), minOf = f => Math.min(...Object.entries(low).filter(([k]) => f(k)).map(([, y]) => y));
+  let dy = 0; const lift = { '': 0, '2': 0 }, flift = { '': 0, '2': 0 }, hoff = {};
+  let best = null, lastOpts = { grip };
+  const holds = grip && grip !== 'floor', sup = !onFloor(curEx) && supportsOf(curEx).length > 0, fixedGrip = (curEx && (curEx.props || []).some(q => q.t === 'pullbar' || q.t === 'rail')), rail = !!(curEx && (curEx.props || []).some(q => q.t === 'rail'));
+  const lying = onFloor(curEx) && Math.min(J.pelvis[1], J.chest[1]) < .16;   // back, hips or shoulders resting on the floor (a push-up is held up by the hands)
+  for (let it = 0; it < 9; it++) {
+    let d = 0, more = false;
+    // each foot standing on the floor sits on it (skin), within reason
+    for (const s of ['', '2']) if (J['ankle' + s][1] < .2) { const f = Math.min(low['foot' + s], low['ankleB' + s] ?? 1e9) - floor;
+      if (Math.abs(f) > .003 && Math.abs(flift[s] - f) < .06) { flift[s] -= f; more = true; } }
+    // lying on the floor: the back sits on it
+    if (lying) { const b = minOf(k => /^(torso|hipB|head|neck|delt)/.test(k)) - floor; if (Math.abs(b) > .003) { d = -b; more = true; } }
+    // nothing but hands sinks below the floor
+    const lowest = minOf(k => !handK(k)) + d; if (lowest < floor - .002) { d += floor - lowest; more = true; }
+    for (const s of ['', '2']) { const h = Math.min(low['hand' + s] ?? 1e9, low['wrist' + s] ?? 1e9) + d; if (h < floor - .001) { lift[s] += floor - h + .002; more = true; } }
+    // resting on a bench or seat: the body sits on it
+    if (sup) { const gp = supportGap(curEx); if (gp < .15 && gp > -.08 && Math.abs(gp) > .004) { d -= gp - .002; more = true; } }
+    // holding something: the middle of the fist goes on the handle (the rest of the arm follows)
+    let eyS = 0, eyN = 0;
+    if (holds) for (const s of ['', '2']) { const h = mh.parts['hand' + s]; if (!h) continue;
+      // (on dip rails the hand sits on top of the rail)
+      const e = P3(J['hand' + s]).add(V(0, rail ? .025 : 0, 0)).sub(palmOf(h)); if (window.MH_TRACE) console.log('hand', s, it, e.toArray().map(x => x.toFixed(3)).join(','), palmOf(h).toArray().map(x => x.toFixed(3)).join(','), J['hand' + s].map(x => x.toFixed(3)).join(',')); eyS += e.y; eyN++; if (e.length() > .006) { hoff[s] = (hoff[s] || V()).addScaledVector(e, .55); if (hoff[s].length() > .14) hoff[s].setLength(.14); more = true; } }
+    // a bar that can't move (pull-up bar, dip rails): if the hands still can't reach it, the body moves to it
+    if (fixedGrip && eyN && it >= 2) { const ey = eyS / eyN; if (Math.abs(ey) > .006) { d += ey * .7; more = true; } }
+    // remember the best pass so far (hands closest to their grips); a locked-straight arm can make passes wobble
+    if (holds) { let err = 0; for (const s of ['', '2']) { const h = mh.parts['hand' + s]; if (h) err = Math.max(err, P3(J['hand' + s]).add(V(0, rail ? .025 : 0, 0)).distanceTo(palmOf(h))); }
+      if (!best || err < best.err - 1e-4) best = { err, o: lastOpts }; }
+    if (!more) break;
+    dy += d; lastOpts = { grip, dy, lift: { ...lift }, flift: { ...flift }, hoff: Object.fromEntries(Object.entries(hoff).map(([k, v]) => [k, [v.x, v.y, v.z]])) };
+    mh.M.poseBody(mh.b, J, lastOpts); low = mhSkin();
+  }
+  if (holds && best && best.o !== lastOpts) {   // the last pass wasn't the best: go back to the best one
+    let err = 0; for (const s of ['', '2']) { const h = mh.parts['hand' + s]; if (h) err = Math.max(err, P3(J['hand' + s]).add(V(0, rail ? .025 : 0, 0)).distanceTo(palmOf(h))); }
+    if (err > best.err + .002) { mh.M.poseBody(mh.b, J, best.o); mhSkin(); }
+  }
+  if (holds) { const r = {}; for (const s of ['', '2']) if (mh.parts['hand' + s]) r[s] = palmOf(mh.parts['hand' + s]).sub(P3(J['hand' + s])); mhResid.set(J, r); }
+  else mhResid.delete(J);
+  return mh.parts;
+}
+// where each hand really is, against where the app wanted it: free weights go in the real hand
+const mhResid = new WeakMap();
+function rOf(J, h) { const r = mh && mhResid.get(J); if (!r) return V(); if (h === 'both') return (r[''] || V()).clone().add(r['2'] || V()).multiplyScalar(.5); return (r[h === 'hand2' ? '2' : ''] || V()).clone(); }
+function mhShow() {
+  if (!mh) return; if (!mh.b.group.parent) scene.add(mh.b.group);
+  body.visible = false; mh.b.group.visible = true;
+}
+// test helper (new body): how far each hand's palm is from where it should grip, and the gap between the skin and each pad
+function probeContact(spec) {
+  if (!init() || !mh) return null; curEx = spec.ex; useBody(spec.sex);
+  pose(spec.J, spec.front); props(spec.ex, spec.J, spec.kb || [], spec.fitPoses, spec.sex);
+  const M = pose(spec.J, spec.front), grip = mh.M.gripFor(spec.ex), out = { hands: {}, pads: [] };
+  for (const s of ['', '2']) { const h = M['hand' + s]; if (!h || !grip || grip === 'floor') continue;
+    const a = h.geometry.attributes.position, c = V(); for (let i = 0; i < a.count; i++) c.add(V(a.getX(i), a.getY(i), a.getZ(i))); c.multiplyScalar(1 / a.count);
+    const fixed = (spec.ex.props || []).some(q => q.t === 'pullbar' || q.t === 'rail');
+    const onRail = (spec.ex.props || []).some(q => q.t === 'rail');
+    out.hands[s || '1'] = +c.distanceTo(P3(spec.J['hand' + s]).add(fixed ? V(0, onRail ? .025 : 0, 0) : rOf(spec.J, 'hand' + s))).toFixed(3);
+    out.resid = Math.max(out.resid || 0, +rOf(spec.J, 'hand' + s).length().toFixed(3)); }
+  const c = propCache.get(spec.ex.id); if (!c) return out;
+  const pads = solidsOf(c.st).filter(sd => sd.o.material === pad);
+  for (const sd of pads) { let best = 1e9; const q = V(), sc = sd.o.getWorldScale(V());
+    for (const m of Object.values(M)) { const a = m.geometry.attributes.position;
+      for (let i = 0; i < a.count; i += 2) { q.set(a.getX(i), a.getY(i), a.getZ(i)).applyMatrix4(sd.inv); const bb = sd.bb;
+        const dx = Math.max(bb.min.x - q.x, 0, q.x - bb.max.x), dy = Math.max(bb.min.y - q.y, 0, q.y - bb.max.y), dz = Math.max(bb.min.z - q.z, 0, q.z - bb.max.z);
+        const d = Math.hypot(dx * sc.x, dy * sc.y, dz * sc.z); if (d < best) best = d; } }
+    out.pads.push(+best.toFixed(3)); }
+  return out;
+}
+window.Body3D = { ok: () => init(), draw, probeContact, probe, probeProps, probeWeights, weightFix, mhReady: () => mhReady, mhOn: () => !!mh };
 window.dispatchEvent(new Event('body3d-ready'));
