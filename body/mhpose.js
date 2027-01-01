@@ -9,6 +9,8 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const toMH = (p) => new THREE.Vector3(-p[2], p[1], p[0]);          // app point -> MakeHuman space
 const SIDES = [['', 'R'], ['2', 'L']];
 const GRIP = .07;
+export let LUMBAR = .25; export const setLumbar = v => { LUMBAR = v; };
+export let HIP_K = .4; export const setHipK = v => { HIP_K = v; };
 export let CURL_SIGN = 1; export const setCurlSign = v => { CURL_SIGN = v; };                             // app side -> MakeHuman side
 
 export async function loadBody(url) {
@@ -63,12 +65,16 @@ export function poseBody(body, Japp) {
   const up0 = shC0.clone().sub(hipC0), side0 = rest('upperleg01_L').clone().sub(rest('upperleg01_R'));
   const up = J.chest.clone().sub(J.pelvis), side = J.hip2.clone().sub(J.hip);
   const Wt = frameRot(up0, side0, up, side);
-  W.root = Wt; P.root = J.pelvis.clone().sub(hipC0.clone().sub(rest('root')).applyQuaternion(Wt));
+  // lower back: the pelvis leans a little less than the trunk and the spine rounds to make up the rest
+  const upW = up.clone().normalize(), leanQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), upW);
+  const back = new THREE.Quaternion().slerp(leanQ, LUMBAR).invert();
+  W.root = back.clone().multiply(Wt); P.root = J.pelvis.clone().sub(hipC0.clone().sub(rest('root')).applyQuaternion(W.root));
+  const lumb = new THREE.Quaternion().slerp(leanQ, LUMBAR / 5);
   // shoulders can twist against the hips (windmill, halo): spread it over the five spine bones
   const upN = up.clone().normalize(), hs = perp(side, upN), ss = perp(J.sh2.clone().sub(J.sh), upN);
   const twist = Math.atan2(new THREE.Vector3().crossVectors(hs, ss).dot(upN), hs.dot(ss));
   const qTw = new THREE.Quaternion().setFromAxisAngle(upN, twist / 5);
-  for (const b of ['spine05', 'spine04', 'spine03', 'spine02', 'spine01']) { place(b); W[b] = qTw.clone().multiply(W[parent[b]]); }
+  for (const b of ['spine05', 'spine04', 'spine03', 'spine02', 'spine01']) { place(b); W[b] = qTw.clone().multiply(lumb).multiply(W[parent[b]]); }
   // neck and head: turn the neck toward the head, spread over three bones
   { place('neck01'); const cur = rest('head').clone().sub(rest('neck01')).applyQuaternion(W.spine01).normalize();
     // keep the body's own neck angle, and add only how far the app's neck leans away from its trunk
@@ -117,9 +123,14 @@ export function poseBody(body, Japp) {
     W['wrist_' + X] = qf.clone();
   }
   for (const [s, X] of SIDES) {
-    const pv = 'pelvis_' + X; place(pv); W[pv] = W.root.clone();
-    place('upperleg01_' + X);
-    limb('upperleg01_' + X, 'lowerleg01_' + X, 'foot_' + X, 'upperleg02_' + X, 'lowerleg02_' + X, J['ankle' + s], J['knee' + s]);
+    // hip rhythm: the glute (pelvis bone) follows the thigh part of the way, so a deep hip bend
+    // spreads over the whole bum instead of folding at one line
+    const pv = 'pelvis_' + X, ul = 'upperleg01_' + X, args = ['lowerleg01_' + X, 'foot_' + X, 'upperleg02_' + X, 'lowerleg02_' + X, J['ankle' + s], J['knee' + s]];
+    place(pv); W[pv] = W.root.clone(); place(ul);
+    limb(ul, ...args);
+    const thighTurn = W[ul].clone().multiply(W.root.clone().invert());
+    W[pv] = new THREE.Quaternion().slerp(thighTurn, HIP_K).multiply(W.root); place(ul);
+    limb(ul, ...args);
     // foot: point the toes where the app's toe is, keeping the sole flat to the shin's turn
     const f = 'foot_' + X, t = 'toe1-1_' + X;
     const fr = rest(t).clone().sub(rest(f)), want = J['toe' + s].clone().sub(P[f]);

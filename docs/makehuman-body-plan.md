@@ -43,7 +43,12 @@ Progress
   wrist aimed 7 cm short of the app's grip point, feet aimed at the app's toe, relaxed finger curl.
   Male and female rebind at their own joint spots (setSex). body/test.html renders any moves
   (?ids=..&mix=..&sex=f&view=side). All 90 moves pose without errors; standing moves look right.
+  Hip fix (after review): the glute (pelvis bone) follows the thigh 40% of the way, and the pelvis
+  leans 25% less than the trunk with the spine rounding to make up the rest. Removes the folds where
+  the bum meets the thigh in squats, deadlifts, lunges and single-leg RDLs.
   Notes for part 3:
+  - Rounding the lower back shortens the reach a little: in deadlifts one hand can stop short of
+    the bar. Let the shoulder blade reach further when the hand can't get there.
   - Palms turn the wrong way on some grips (curls, hammer curls, presses): add a forearm roll per
     grip (bar overhand/underhand, neutral, kettlebell handle) and a full-grip finger curl.
   - Lying, bench, floor and hanging moves need the benches, mat and bars in the test scene, and
