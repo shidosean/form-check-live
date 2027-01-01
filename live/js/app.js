@@ -15,7 +15,8 @@ const CATS = [
   ['Shoulders', ['ohp', 'db-press', 'lateral-raise', 'front-raise', 'shoulder-press-m', 'face-pull']],
   ['Arms', ['curl', 'hammer-curl', 'preacher-curl', 'pushdown', 'skullcrusher', 'oh-ext', 'bench-dip']],
   ['Core', ['plank', 'crunch', 'leg-raise', 'dead-bug', 'mountain-climber']],
-  ['Full body', ['deadlift', 'kb-swing', 'jumping-jack']],
+  ['Full body', ['deadlift', 'jumping-jack']],
+  ['Kettlebell', ['kb-swing', 'kb-swing-1arm', 'kb-american-swing', 'kb-deadlift', 'kb-sumo-deadlift', 'kb-suitcase-deadlift', 'kb-single-leg-rdl', 'kb-clean', 'kb-snatch', 'kb-high-pull', 'kb-press', 'kb-bottoms-up-press', 'kb-push-press', 'kb-clean-press', 'kb-floor-press', 'kb-goblet-squat', 'kb-front-squat', 'kb-thruster', 'kb-racked-lunge', 'kb-row', 'kb-gorilla-row', 'kb-renegade-row', 'kb-curl', 'kb-oh-ext']],
 ];
 const CAM = {
   side: ['Prop your phone at hip height (about 1 m), upright, on a bench, box or bag.', 'Stand 3 m away (4 big steps), side-on: one shoulder pointing at the phone.', 'Check you can see yourself head to feet, plus the weight, with space around you.', 'Tap Start, step into place during the countdown.'],

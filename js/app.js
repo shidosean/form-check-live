@@ -6,8 +6,10 @@ const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], DAYN = ['Monday'
 const todayKey = DAYS[(new Date().getDay() + 6) % 7];
 const MNAME = { quads: 'Quads', hams: 'Hamstrings', glutes: 'Glutes', calves: 'Calves', adductors: 'Inner thighs', hipflexors: 'Hip flexors', chest: 'Chest', abs: 'Abs', obliques: 'Obliques', serratus: 'Serratus', lats: 'Lats', upperback: 'Upper back', lowerback: 'Lower back', traps: 'Traps', delts: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms' };
 const LIVE = !window.claude ? 'live/' : 'https://shidosean.github.io/form-check-live/live/', LIVE_EX = ['squat', 'bw-squat', 'goblet-squat', 'lunge', 'pushup', 'plank', 'rdl', 'deadlift', 'ohp', 'curl'];
-const liveLink = (id, cls = 'btn') => BY[id] ? `<a class="${cls}" href="${LIVE}?ex=${encodeURIComponent(id)}"${STANDALONE ? '' : ' target="_blank" rel="noopener"'}>● Go live</a>` : '';
-const liveWorkoutHref = (day, from = 0, set = 1) => { const its = week[day].items.filter(it => BY[it.id]), i = Math.max(0, Math.min(its.length - 1, from));
+const NO_LIVE = new Set(['kb-halo', 'kb-windmill', 'kb-turkish-get-up', 'kb-suitcase-carry']);   // moves the live coach can't count
+const canLive = id => !!BY[id] && !NO_LIVE.has(id);
+const liveLink = (id, cls = 'btn') => canLive(id) ? `<a class="${cls}" href="${LIVE}?ex=${encodeURIComponent(id)}"${STANDALONE ? '' : ' target="_blank" rel="noopener"'}>● Go live</a>` : '';
+const liveWorkoutHref = (day, from = 0, set = 1) => { const all = week[day].items.filter(it => BY[it.id]), its = all.filter(it => canLive(it.id)), nxt = all.slice(from).find(it => canLive(it.id)), i = Math.max(0, its.indexOf(nxt));
   return `${LIVE}?w=${encodeURIComponent(its.map(it => `${it.id}:${it.sets}:${it.reps}:${it.secs}`).join(','))}&day=${day}&date=${dateOf(day)}${fuel.kg > 0 ? `&kg=${fuel.kg}` : ''}${from ? `&i=${i}` : ''}${set > 1 ? `&s=${set}` : ''}`; };
 const liveWorkoutLink = (day, cls = 'btn', from = 0, set = 1, label = '● Live workout') => `<a class="${cls}" href="${liveWorkoutHref(day, from, set)}"${STANDALONE ? '' : ' target="_blank" rel="noopener"'}>${label}</a>`;
 const MINFO = { quads: 'Front of the thigh. Straightens the knee to drive you up.', hams: 'Back of the thigh. Bends the knee and pulls the hips through.', glutes: 'Your bum. The strongest hip muscle: drives the hips forward and up.', calves: 'Lower leg. Points the foot and pushes you onto your toes.', adductors: 'Inner thigh. Helps power you out of the bottom and keeps the knees steady.', hipflexors: 'Front of the hip. Lifts the knees and legs.', chest: 'Pecs. Push the arms forward and bring them together.', abs: 'Six-pack. Brace the trunk and curl the ribs toward the hips.', obliques: 'Sides of the waist. Brace and stop the trunk twisting.', serratus: 'Along the ribs under the armpit. Moves and steadies the shoulder blades.', lats: 'The wide back muscles. Pull the arms down and back.', upperback: 'Between the shoulder blades. Squeezes them together and holds posture.', lowerback: 'Spinal erectors. Keep the spine straight under load.', traps: 'Top of the shoulders. Shrug and steady the shoulder blades.', delts: 'Shoulder caps. Lift and press the arms.', biceps: 'Front of the upper arm. Bends the elbow.', triceps: 'Back of the upper arm. Straightens the elbow.', forearms: 'Grip and wrist strength.' };
@@ -62,7 +64,7 @@ const store = {
       got.forEach((snap, i) => {
         const k = [...DAYS, 'fuel', 'log', 'hist'][i];
         if (k === 'hist') { const v = snap.exists ? JSON.parse(JSON.stringify(snap.data())) : null; const n0 = hist.length; hist = mergeHist(v && Array.isArray(v.list) ? v.list : [], hist); this.local('hist', { list: hist }); if (hist.length > (v && v.list ? v.list.length : 0)) this.save('hist'); return; }
-        if (snap.exists) { const v = JSON.parse(JSON.stringify(snap.data())); if (k === 'log') { if (Array.isArray(v.done)) log = { done: v.done.filter(x => typeof x === 'string') }; if (Array.isArray(v.w)) log.w = v.w; if (v.kc && typeof v.kc === 'object') log.kc = v.kc; const lk = this.local('log'); if (lk && lk.kc) log.kc = Object.assign({}, lk.kc, log.kc); this.local('log', log); return; } if (k === 'fuel') fuel = Object.assign(fuel, v); else week[k] = { rest: !!v.rest, items: v.items || [], ...(Array.isArray(v.alt) ? { alt: v.alt, mode: v.mode === 'home' ? 'home' : 'gym' } : {}) }; this.local(k, k === 'fuel' ? fuel : week[k]); }
+        if (snap.exists) { const v = JSON.parse(JSON.stringify(snap.data())); if (k === 'log') { if (Array.isArray(v.done)) log = { done: v.done.filter(x => typeof x === 'string') }; if (Array.isArray(v.w)) log.w = v.w; if (v.kc && typeof v.kc === 'object') log.kc = v.kc; const lk = this.local('log'); if (lk && lk.kc) log.kc = Object.assign({}, lk.kc, log.kc); this.local('log', log); return; } if (k === 'fuel') fuel = Object.assign(fuel, v); else week[k] = { rest: !!v.rest, items: v.items || [], ...(Array.isArray(v.extra) ? { extra: v.extra } : {}), ...(Array.isArray(v.alt) ? { alt: v.alt, mode: v.mode === 'home' ? 'home' : 'gym' } : {}) }; this.local(k, k === 'fuel' ? fuel : week[k]); }
       });
       this.mode = 'account'; note(); renderAll();
     } catch (e) { this.db = null; note(); }
@@ -96,6 +98,15 @@ function thumb(canvas, ex, mix = .62) { FormFigure.animate(canvas, ex, { mix, of
 
 // ---------- PLAN
 let uidN = Date.now();
+// Optional extra activity per day (cardio etc.), MET values for a rough kcal estimate
+const EXTRA = { swim: ['Swim', 6], run: ['Run', 8], cycle: ['Cycle', 7], walk: ['Walk', 3.5], row: ['Rowing', 7], hike: ['Hike', 6], yoga: ['Yoga', 2.5], sport: ['Sport', 7] };
+function extraHtml(w) {
+  const kg = fuel.kg > 0 ? fuel.kg : 75, xs = w.extra || [];
+  return `<div class="extra"><div class="xhead"><h3>Extra activity</h3><small class="muted">Optional, separate from the workout</small></div>
+    ${xs.map((x, j) => { const e = EXTRA[x.t] || ['Activity', 5]; return `<div class="xrow" data-x="${j}"><div><b>${esc(e[0])}</b> <small>≈ ${Math.round(e[1] * kg * x.mins / 60)} kcal</small></div><button class="icon" data-xrm aria-label="Remove ${esc(e[0])}">${ICON.x}</button>
+      <div class="xmins">${[15, 30, 45, 60].map(m => `<button class="chip" data-xm="${m}" aria-pressed="${x.mins === m}">${m} min</button>`).join('')}<span class="step"><button data-xd="-5" aria-label="5 minutes less">−</button><output>${x.mins}</output><small>min</small><button data-xd="5" aria-label="5 minutes more">+</button></span></div></div>`; }).join('')}
+    <div class="xadd scroll">${Object.entries(EXTRA).map(([k, e]) => `<button class="chip" data-xadd="${k}">+ ${esc(e[0])}</button>`).join('')}</div></div>`;
+}
 function renderPlan() {
   $('#week').innerHTML = DAYS.map((d, i) => {
     const w = week[d], n = w.items.length;
@@ -122,6 +133,7 @@ function renderPlan() {
     ${!w.rest && w.items.length ? (isDone(selDay) ? `<div class="donebar on"><button class="btn donebtn" data-act="undone" aria-pressed="true"><span>✓</span> Session completed</button><small>Tap to undo</small></div>`
       : dateOf(selDay) > ymd(new Date()) ? `<div class="donebar"><button class="btn donebtn" disabled>Mark completed on ${DAYN[di]}</button></div>`
       : `<div class="donebar"><button class="btn hot donebtn" data-act="done"><span>✓</span> Mark session completed</button></div>`) : ''}
+    ${extraHtml(w)}
     <div class="dayfoot">${w.rest ? '' : '<button class="btn" data-act="add">+ Add exercise</button>'}
     <select id="copyTo" aria-label="Copy this day to" style="width:auto"><option value="">Copy this day to…</option>${DAYS.filter(d => d !== selDay).map(d => `<option value="${d}">${DAYN[DAYS.indexOf(d)]}</option>`).join('')}</select></div>`;
   $$('#dayCard canvas[data-thumb]').forEach(c => thumb(c, BY[c.dataset.thumb]));
@@ -186,6 +198,8 @@ $('#dayCard').addEventListener('click', e => {
   else if (t.dataset.act === 'done') { const dt = dateOf(selDay); if (!log.done.includes(dt)) log.done.push(dt); log.done = log.done.slice(-400); store.save('log'); if (navigator.vibrate) try { navigator.vibrate([30, 40, 60]); } catch (e) {} }
   else if (t.dataset.act === 'undone') { log.done = log.done.filter(x => x !== dateOf(selDay)); store.save('log'); }
   else if (t.dataset.act === 'add') { adding = selDay; go('library'); return; }
+  else if (t.dataset.xadd) { (w.extra = w.extra || []).push({ k: 'x' + (uidN++), t: t.dataset.xadd, mins: 30 }); store.save(selDay); }
+  else if (t.dataset.xm || t.dataset.xd || 'xrm' in t.dataset) { const j = +t.closest('[data-x]').dataset.x, x = w.extra[j]; if ('xrm' in t.dataset) w.extra.splice(j, 1); else if (t.dataset.xm) x.mins = +t.dataset.xm; else x.mins = Math.max(5, Math.min(300, x.mins + +t.dataset.xd)); store.save(selDay); }
   else if (t.dataset.act === 'starter') { for (const d in STARTER) { week[d].items = STARTER[d].map(([id, s, r, sec]) => newItem(id, s, r || 10, sec || 30)); store.save(d); } }
   else if (t.dataset.open) { openDetail(t.dataset.open); return; }
   else if (t.dataset.st) { const it = w.items[i], k = t.dataset.st, step = k === 'secs' ? 5 : 1; it[k] = Math.max(k === 'secs' ? 5 : 1, Math.min(k === 'secs' ? 600 : 100, it[k] + step * +t.dataset.d)); store.save(selDay); }
@@ -196,7 +210,7 @@ $('#dayCard').addEventListener('click', e => {
 });
 $('#dayCard').addEventListener('change', e => {
   if (e.target.id !== 'copyTo' || !e.target.value) return;
-  const to = e.target.value; const src = week[selDay]; week[to] = { rest: src.rest, items: src.items.map(it => ({ ...it, k: 'i' + (uidN++) })), ...(src.alt ? { mode: src.mode, alt: src.alt.map(it => ({ ...it, k: 'i' + (uidN++) })) } : {}) };
+  const to = e.target.value; const src = week[selDay]; week[to] = { rest: src.rest, items: src.items.map(it => ({ ...it, k: 'i' + (uidN++) })), ...(src.extra && src.extra.length ? { extra: src.extra.map(x => ({ ...x, k: 'x' + (uidN++) })) } : {}), ...(src.alt ? { mode: src.mode, alt: src.alt.map(it => ({ ...it, k: 'i' + (uidN++) })) } : {}) };
   store.save(to); selDay = to; renderPlan();
 });
 
@@ -1011,7 +1025,7 @@ function renderPlayer() {
       <ul class="pcues">${ex.cues.slice(0, 3).map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>
     <div class="pfoot">
       ${P.phase === 'work' ? (timed ? `<button class="btn hot pbig" data-pl="timer">▶ Start ${it.secs} s hold</button>` : `<button class="btn hot pbig" data-pl="set">✓ Set done</button>`) : ''}
-      <div class="prow"><button class="btn" data-pl="prev" ${P.i === 0 ? 'disabled' : ''}>‹ Previous</button>${BY[ex.id] ? liveWorkoutLink(P.day, 'btn', P.i, P.set, '● Go live') : ''}<button class="btn" data-pl="next">${P.i === n - 1 ? 'Finish' : 'Next ›'}</button></div>
+      <div class="prow"><button class="btn" data-pl="prev" ${P.i === 0 ? 'disabled' : ''}>‹ Previous</button>${canLive(ex.id) ? liveWorkoutLink(P.day, 'btn', P.i, P.set, '● Go live') : ''}<button class="btn" data-pl="next">${P.i === n - 1 ? 'Finish' : 'Next ›'}</button></div>
       ${nextEx ? `<p class="muted small" style="margin:8px 0 0">Up next: ${esc(nextEx.name)} · ${next.sets}×${nextEx.note ? next.secs + ' s' : next.reps}</p>` : ''}
     </div>`;
   FormFigure.animate($('#pFig'), ex, { slow: SPEEDS[P.speed][1], labels: P.view === 'side', view3d: P.view === '3d' && ex.view === 'side' });

@@ -39,6 +39,22 @@
     if (a && typeof a === 'object') { const o = {}; for (const k in a) o[k] = (k in b) ? lerpObj(a[k], b[k], t) : a[k]; return o; }
     return a;
   }
+  // pose at mix 0..1 through 2 or more keyframes, in order
+  function keyAt(keys, mix) {
+    if (keys.length <= 2) return lerpObj(keys[0], keys[1], mix);
+    const x = Math.max(0, Math.min(1, mix)) * (keys.length - 1), i = Math.min(keys.length - 2, Math.floor(x));
+    return lerpObj(keys[i], keys[i + 1], x - i);
+  }
+  // where the bell sits: hanging under the hand, resting on the back of the forearm when the forearm points up
+  // (rack, overhead), above the hand when held bottoms-up or upside down
+  function kbAt(hand, elbow, p) {
+    if (p.bu) return { c: add(hand, [0, .1]), h: hand };
+    if (p.horns || p.floor) return { c: add(hand, [0, p.floor ? -.08 : -.09]), h: hand };
+    const f = sub(hand, elbow), n = Math.hypot(f[0], f[1]) || 1, u = [f[0] / n, f[1] / n];
+    const up = Math.max(0, Math.min(1, (u[1] + .1) * 1.6)), back = u[0] > 0 ? [u[1], -u[0]] : [-u[1], u[0]];
+    const rest = add(hand, add(mul(u, -.04), mul(back[0] < 0 ? back : mul(back, -1), .085)));
+    return { c: add(mul(add(hand, [0, -.1]), 1 - up), mul(rest, up)), h: hand };
+  }
   const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
   // tempo [toK1, holdK1, backToK0, holdK0] -> {mix 0..1, effort 0..1}
@@ -69,7 +85,12 @@
     'chest-press': { hand: .25, elOut: .08 }, dips: { hand: .27, ank: .05, knee: .06 }, pullup: { hand: .4, ank: .07, elOut: .1 }, chinup: { hand: .22, ank: .07, elOut: .05 }, 'lat-pulldown': { hand: .42, elOut: .1 },
     'cable-row': { hand: .08, ank: .14 }, 'bent-row': { hand: .3 }, 'face-pull': { hand: .24, elOut: .1 }, 'back-ext': { hand: .1, ank: .12 }, ohp: { hand: .27, elOut: .06 }, 'db-press': { hand: .3, elOut: .08 }, 'shoulder-press-m': { hand: .3, elOut: .08 },
     'front-raise': { hand: .2 }, curl: { hand: .22 }, 'hammer-curl': { hand: .22 }, 'preacher-curl': { hand: .2 }, pushdown: { hand: .1 }, skullcrusher: { hand: .14 }, 'oh-ext': { hand: .05, elOut: .04 }, 'bench-dip': { hand: .22, ank: .14 },
-    plank: { hand: .12, ank: .1 }, crunch: { hand: .12, ank: .14 }, 'leg-raise': { hand: .4, ank: .08 }, 'dead-bug': { hand: .19, ank: .12 }, 'mountain-climber': { hand: .26, ank: .1 }, 'kb-swing': { hand: .03, ank: .2 }, 'calf-raise': { hand: .21, ank: .12 },
+    plank: { hand: .12, ank: .1 }, crunch: { hand: .12, ank: .14 }, 'leg-raise': { hand: .4, ank: .08 }, 'dead-bug': { hand: .19, ank: .12 }, 'mountain-climber': { hand: .26, ank: .1 }, 'kb-swing': { hand: .03, ank: .2 }, 'kb-deadlift': { hand: .03, ank: .16 }, 'kb-sumo-deadlift': { hand: .03, ank: .32, knee: .34 }, 'kb-suitcase-deadlift': { hand: .24 }, 'kb-single-leg-rdl': { hand: .04, ank: .1 },
+    'kb-swing-1arm': { hand: .05, ank: .2 }, 'kb-american-swing': { hand: .04, ank: .2, elOut: .04 }, 'kb-clean': { hand: .12, ank: .18 }, 'kb-snatch': { hand: .16, ank: .18 }, 'kb-high-pull': { hand: .04, ank: .3, knee: .3, elOut: .16 },
+    'kb-press': { hand: .16, elOut: .05 }, 'kb-bottoms-up-press': { hand: .16, elOut: .05 }, 'kb-push-press': { hand: .16, elOut: .05 }, 'kb-clean-press': { hand: .16, ank: .18, elOut: .05 }, 'kb-floor-press': { hand: .26, ank: .14 },
+    'kb-goblet-squat': { hand: .05, ank: .2, knee: .22, elOut: .06 }, 'kb-front-squat': { hand: .14, ank: .2, knee: .22 }, 'kb-thruster': { hand: .14, ank: .2, knee: .22 }, 'kb-racked-lunge': { hand: .14, ank: .11 },
+    'kb-row': { hand: .2, ank: .16 }, 'kb-gorilla-row': { hand: .12, ank: .32, knee: .3 }, 'kb-renegade-row': { hand: .2, ank: .22 }, 'kb-halo': { hand: .05, elOut: .12 }, 'kb-windmill': { hand: .2, ank: .22 },
+    'kb-turkish-get-up': { hand: .2, ank: .14 }, 'kb-suitcase-carry': { hand: .24, ank: .1 }, 'kb-curl': { hand: .05 }, 'kb-oh-ext': { hand: .05, elOut: .06 }, 'calf-raise': { hand: .21, ank: .12 },
   };
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
@@ -93,7 +114,7 @@
     }
     pose(time) {
       const ph = this.o.mix != null ? { mix: this.o.mix, effort: 1 } : phase(this.ex, time, this.o.slow || 1);
-      return { ph, r: lerpObj(this.ex.keys[0], this.ex.keys[1], ph.mix) };
+      return { ph, r: keyAt(this.ex.keys, ph.mix) };
     }
     draw(now = performance.now()) {
       const c = this.c, ctx = this.ctx, dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -199,7 +220,7 @@
         } else {
           if (p.t === 'bar') { disc(at, p.r, '#1A1D22', '#6B7480'); disc(at, .025, '#C9CED6'); }
           if (p.t === 'db') { if (p.up) { disc(add(at, [0, .07]), .055, '#1A1D22', '#6B7480'); disc(add(at, [0, -.07]), .055, '#1A1D22', '#6B7480'); } else disc(at, .07, '#1A1D22', '#6B7480'); }
-          if (p.t === 'kb') { disc(add(at, [0, -.1]), .1, '#1A1D22', '#6B7480'); }
+          if (p.t === 'kb') { const k = kbAt(at, P[p.at === 'hand2' ? 'elbow2' : 'elbow'], p); line(k.h, add(k.h, mul(sub(k.c, k.h), .45)), Math.max(2, .022 * s), '#6B7480'); disc(k.c, .085, '#2A2F36', '#A3ACB8'); }
           if (p.t === 'handle') disc(at, .035, steel);
           if (p.t === 'roll') disc(add(at, [0, .0]), .055, padHi);
           if (p.t === 'cable') { if (p.handle === 'bar') line(add(at, [-.08, 0]), add(at, [.08, 0]), 5, steel); else disc(at, .03, steel); }
@@ -276,7 +297,7 @@
       for (const p of ex.props) {
         if (p.t === 'bar') { const h1 = J.hand, h2 = J.hand2, c = h1.map((v, i) => (v + h2[i]) / 2), e1 = [c[0], c[1], .62], e2 = [c[0], c[1], -.62]; ln(e2, e1, 4, '#C9CED6'); for (const e of [e1, e2]) disc(e, p.r, dark, '#6B7480'); }
         if (p.t === 'db') for (const h of ['hand', 'hand2']) { const q = J[h]; for (const dz of [-.07, .07]) disc([q[0], q[1], q[2] + dz], .06, dark, '#6B7480'); }
-        if (p.t === 'kb') { const c = J.hand.map((v, i) => (v + J.hand2[i]) / 2); disc([c[0], c[1] - .1, c[2]], .1, dark, '#6B7480'); }
+        if (p.t === 'kb') { const hn = p.at || 'hand', h = p.one ? J[hn] : J.hand.map((v, i) => (v + J.hand2[i]) / 2), el = p.one ? J[hn === 'hand2' ? 'elbow2' : 'elbow'] : J.elbow.map((v, i) => (v + J.elbow2[i]) / 2), k = kbAt([h[0], h[1]], [el[0], el[1]], p); const c = [k.c[0], k.c[1], h[2]]; ln(h, [h[0] + (c[0] - h[0]) * .45, h[1] + (c[1] - h[1]) * .45, h[2]], 3, '#6B7480'); disc(c, .085, '#2A2F36', '#A3ACB8'); }
         if (p.t === 'handle') for (const h of ['hand', 'hand2']) disc(J[h], .035, steel);
         if (p.t === 'roll') ln([J.ankle[0], J.ankle[1], -.25], [J.ankle[0], J.ankle[1], .25], .1 * s, pad);
         if (p.t === 'footplate') { const c = p.at ? J.ankle : [p.x, p.y, 0]; poly([[c[0], c[1] - .12, -.3], [c[0] + .05, c[1] + .12, -.3], [c[0] + .05, c[1] + .12, .3], [c[0], c[1] - .12, .3]], steel); }
@@ -284,7 +305,7 @@
     }
     drawFront(ctx, T, s, time) {
       const ph = this.o.mix != null ? { mix: this.o.mix, effort: 1 } : phase(this.ex, time, this.o.slow || 1);
-      const k = lerpObj(this.ex.keys[0], this.ex.keys[1], ph.mix);
+      const k = keyAt(this.ex.keys, ph.mix);
       const legLen = L.thigh + L.shin, sp = rad(k.spread), hipY = .08 + legLen * Math.cos(sp);
       const hipW = .1, shW = .19, near = '#EEF1F5';
       const limb = (a, b, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(...T(a)); ctx.lineTo(...T(b)); ctx.stroke(); };

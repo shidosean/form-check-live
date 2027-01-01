@@ -92,11 +92,32 @@
     'dead-bug': G('Dead bug', 'floor', 'kneeEither', 'up', 150, 120, 170, ['shoulder', 'hip', 'knee', 'ankle'], ['abs'], ['obliques', 'hipflexors'], [C('max', 'kneeEither', 'lt', 155, 'amber', 'Leg not reaching out', 'Reach the leg out long')]),
     'mountain-climber': G('Mountain climber', 'floor', 'hipEither', 'down', 120, 150, 80, ['shoulder', 'hip', 'knee', 'ankle'], ['abs', 'hipflexors'], ['delts', 'quads'], [C('min', 'line', 'lt', 150, 'amber', 'Hips bouncing', 'Keep hips level')]),
     'kb-swing': G('Kettlebell swing', 'side', 'hip', 'up', 160, 125, 175, ['shoulder', 'hip', 'knee', 'ankle'], ['glutes', 'hams'], ['lowerback', 'abs', 'delts'], [C('min', 'knee', 'lt', 120, 'amber', 'Squatting the swing', 'Hinge, don\'t squat'), C('max', 'hip', 'lt', 168, 'amber', 'Not standing tall', 'Snap the hips through')]),
+    'kb-swing-1arm': G('One-arm kettlebell swing', 'side', 'hip', 'up', 160, 125, 175, ['shoulder', 'hip', 'knee', 'ankle'], ['glutes', 'hams'], ['obliques', 'lowerback', 'delts'], [C('min', 'knee', 'lt', 120, 'amber', 'Squatting the swing', 'Hinge, don\'t squat'), C('max', 'hip', 'lt', 168, 'amber', 'Not standing tall', 'Snap the hips through')]),
+    'kb-american-swing': G('American kettlebell swing', 'side', 'hip', 'up', 160, 125, 175, ['shoulder', 'hip', 'knee', 'ankle'], ['glutes', 'hams', 'delts'], ['lowerback', 'abs', 'traps'], [C('min', 'knee', 'lt', 120, 'amber', 'Squatting the swing', 'Hinge, don\'t squat'), C('max', 'hip', 'lt', 168, 'amber', 'Not standing tall', 'Ribs down, stand tall')]),
+    'kb-clean': G('Kettlebell clean', 'side', 'hip', 'up', 160, 125, 175, ['shoulder', 'hip', 'knee', 'ankle'], ['glutes', 'hams'], ['upperback', 'obliques', 'forearms'], [C('max', 'hip', 'lt', 168, 'amber', 'Not standing tall in the rack', 'Stand tall, squeeze your glutes')]),
+    'kb-snatch': G('Kettlebell snatch', 'side', 'hip', 'up', 160, 125, 175, ['shoulder', 'hip', 'knee', 'ankle'], ['glutes', 'hams', 'delts'], ['traps', 'upperback', 'obliques'], [C('min', 'knee', 'lt', 120, 'amber', 'Squatting the snatch', 'Hinge, don\'t squat'), C('max', 'hip', 'lt', 168, 'amber', 'Not standing tall', 'Snap the hips, lock out tall')]),
+    'kb-high-pull': G('Kettlebell high pull', 'side', 'hip', 'up', 160, 125, 175, ['shoulder', 'hip', 'knee', 'ankle'], ['traps', 'glutes', 'delts'], ['hams', 'upperback'], [C('max', 'hip', 'lt', 168, 'amber', 'Not finishing the hip drive', 'Hips first, then pull')]),
+    'kb-floor-press': G('Kettlebell floor press', 'floor', 'elbow', 'up', 150, 105, 170, ARM, ['chest', 'triceps'], ['delts'], [C('max', 'elbow', 'lt', 155, 'amber', 'Not locking out', 'Press all the way up')]),
+    'kb-renegade-row': G('Kettlebell renegade row', 'floor', 'elbow', 'down', 110, 150, 75, ARM.concat('hip'), ['upperback', 'lats', 'abs'], ['obliques', 'biceps'], [C('min', 'elbow', 'gt', 100, 'amber', 'Short pull', 'Bell to your ribs')]),
     'jumping-jack': G('Jumping jack', 'front', 'shAbd', 'up', 130, 60, 165, ['shoulder', 'elbow', 'hip'], ['calves', 'delts'], ['quads', 'glutes'], [C('max', 'shAbd', 'lt', 140, 'amber', 'Arms not all the way up', 'Arms right up')]),
+  });
+  Object.assign(EX, {
+    'kb-deadlift': { ...EX.deadlift, name: 'Kettlebell deadlift', muscles: ['glutes', 'hams'], help: ['quads', 'lowerback'] },
+    'kb-sumo-deadlift': { ...EX.deadlift, name: 'Kettlebell sumo deadlift', muscles: ['glutes', 'quads', 'adductors'], help: ['hams', 'lowerback'] },
+    'kb-suitcase-deadlift': { ...EX.deadlift, name: 'Kettlebell suitcase deadlift', muscles: ['glutes', 'quads', 'obliques'], help: ['hams', 'lowerback'] },
+    'kb-single-leg-rdl': { ...EX.rdl, name: 'Kettlebell single-leg deadlift', muscles: ['hams', 'glutes'], help: ['lowerback', 'obliques'] },
+    'kb-press': { ...EX.ohp, name: 'Kettlebell overhead press' }, 'kb-bottoms-up-press': { ...EX.ohp, name: 'Bottoms-up kettlebell press' },
+    'kb-push-press': { ...EX.ohp, name: 'Kettlebell push press' }, 'kb-clean-press': { ...EX.ohp, name: 'Kettlebell clean and press' },
+    'kb-goblet-squat': { ...EX['goblet-squat'], name: 'Kettlebell goblet squat' }, 'kb-front-squat': { ...EX['front-squat'], name: 'Racked kettlebell front squat' },
+    'kb-thruster': { ...EX['front-squat'], name: 'Kettlebell thruster', muscles: ['quads', 'glutes', 'delts'], help: ['triceps', 'abs'] },
+    'kb-racked-lunge': { ...EX.lunge, name: 'Racked kettlebell reverse lunge' },
+    'kb-row': { ...EX['bent-row'], name: 'One-arm kettlebell row' }, 'kb-gorilla-row': { ...EX['bent-row'], name: 'Kettlebell gorilla row' },
+    'kb-curl': { ...EX.curl, name: 'Kettlebell horn curl' }, 'kb-oh-ext': { ...EX['oh-ext'], name: 'Kettlebell overhead triceps extension' },
   });
   for (const id of ['squat', 'bw-squat', 'goblet-squat', 'front-squat', 'lunge', 'split-squat', 'rdl', 'deadlift', 'ohp', 'curl', 'hammer-curl']) EX[id].cam = EX[id].cam || 'side';
   for (const id of ['pushup', 'plank']) EX[id].cam = 'floor';
   EX.plank.cam = 'floor';
+  for (const [id, e] of Object.entries(EX)) if (id.startsWith('kb-') && !e.cam) e.cam = 'side';
   for (const [id, e] of Object.entries(EX)) {
     if (e.kind !== 'gen') continue;
     e.active = e.dir === 'down' ? a => a < e.act : a => a > e.act;
