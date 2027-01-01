@@ -1,0 +1,287 @@
+// MuscleSire 3D body: a smooth, lit human mannequin drawn with three.js (MIT), posed from the app's own skeleton.
+// One shared WebGL renderer draws every figure, then each frame is copied into that figure's 2D canvas.
+// World units are metres, floor at y = 0, the figure faces +x, +z is the figure's near (left-of-screen in side view) side.
+import {
+  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, BufferGeometry, Float32BufferAttribute, SphereGeometry, CylinderGeometry,
+  BoxGeometry, TorusGeometry, PlaneGeometry, MeshStandardMaterial, MeshBasicMaterial, HemisphereLight, DirectionalLight,
+  Vector3, Matrix4, Quaternion, CanvasTexture, AdditiveBlending, ACESFilmicToneMapping, SRGBColorSpace, DoubleSide,
+} from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
+
+const MAX = 1024;
+let renderer = null, ok = null, scene, cam, body, muscleGroup, propCache = new Map(), propRoot, floor, shadow;
+const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
+const P3 = a => V(a[0], a[1], a[2] || 0);
+
+// ---------- materials
+const skin = new MeshStandardMaterial({ color: 0xe9ecf1, roughness: .52, metalness: .02 });
+const skinFar = new MeshStandardMaterial({ color: 0xc9ced6, roughness: .56, metalness: .02 });
+const iron = new MeshStandardMaterial({ color: 0x2a2f36, roughness: .38, metalness: .65 });
+const ironLite = new MeshStandardMaterial({ color: 0x59616c, roughness: .35, metalness: .7 });
+const chrome = new MeshStandardMaterial({ color: 0xc9ced6, roughness: .22, metalness: .9 });
+const pad = new MeshStandardMaterial({ color: 0x3a414b, roughness: .8, metalness: .05 });
+const padDark = new MeshStandardMaterial({ color: 0x262b33, roughness: .85 });
+const steel = new MeshStandardMaterial({ color: 0x5b6470, roughness: .4, metalness: .7 });
+const eyeMat = new MeshStandardMaterial({ color: 0x3a3f47, roughness: .6 });
+
+// ---------- a limb or trunk section along +Y (0..1), elliptical cross-section with front (+X) and back bulges.
+// prof(t) -> [rx, rz, front, back]: radii (m) and extra front / back depth (m)
+function section(prof, rows = 18, cols = 28, phi0 = 0, phi1 = Math.PI * 2, t0 = 0, t1 = 1, grow = 0) {
+  const pos = [], idx = [];
+  for (let i = 0; i <= rows; i++) {
+    const t = t0 + (t1 - t0) * i / rows, [rx, rz, fr, bk] = prof(t);
+    for (let j = 0; j <= cols; j++) {
+      const ph = phi0 + (phi1 - phi0) * j / cols, c = Math.cos(ph), s = Math.sin(ph);
+      pos.push(c > 0 ? c * (rx + grow) + fr * c * c : c * (rx + grow) - bk * c * c, t, s * (rz + grow));
+    }
+  }
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const a = i * (cols + 1) + j, b = a + cols + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const bump = (t, c, w = .34) => Math.max(0, 1 - ((t - c) / w) ** 2);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// body part profiles (radii in metres)
+const PROF = {
+  thigh: t => [lerp(.078, .052, t) + .012 * bump(t, .4), lerp(.08, .055, t), .018 * bump(t, .42), .012 * bump(t, .35)],
+  shin: t => [lerp(.05, .034, t), lerp(.052, .036, t), .004 * bump(t, .2), .026 * bump(t, .28, .3)],
+  upper: t => [lerp(.05, .038, t) + .004 * bump(t, .5), lerp(.052, .04, t), .012 * bump(t, .58), .014 * bump(t, .4)],
+  fore: t => [lerp(.04, .026, t) + .006 * bump(t, .22, .3), lerp(.042, .03, t), 0, .004 * bump(t, .25)],
+  neck: t => [.045, .05, 0, 0],
+  // torso from the hip centre (t=0) to the shoulder centre (t=1): depth (x) and width (z, to each side)
+  torso: t => [lerp(.1, .095, t) - .012 * bump(t, .42, .2) + .012 * bump(t, .82, .22), lerp(.16, .19, t) - .028 * bump(t, .42, .22) + .02 * bump(t, .9, .15),
+    .026 * bump(t, .8, .22) + .006 * bump(t, .28, .16), .04 * bump(t, .02, .16) + .018 * bump(t, .74, .26)],
+};
+// muscle shells: [part, t0, t1, side ('f' front, 'b' back, 's' sides, 'a' all)]
+const MUSC = {
+  quads: [['thigh', .12, .86, 'f']], hams: [['thigh', .12, .82, 'b']], adductors: [['thigh', .08, .55, 's']], calves: [['shin', .08, .58, 'b']],
+  glutes: [['torso', -.06, .16, 'b']], hipflexors: [['torso', -.02, .14, 'f']], abs: [['torso', .12, .6, 'f']], obliques: [['torso', .18, .6, 's']],
+  chest: [['torso', .64, .93, 'f']], serratus: [['torso', .52, .76, 's']], lats: [['torso', .38, .82, 'b']], upperback: [['torso', .7, .99, 'b']],
+  lowerback: [['torso', .04, .4, 'b']], traps: [['neck', -.3, .8, 'b']], delts: [['delt', 0, 1, 'a']], biceps: [['upper', .18, .9, 'f']],
+  triceps: [['upper', .12, .86, 'b']], forearms: [['fore', .04, .72, 'a']],
+};
+const SIDES = { f: [-1.1, 1.1], b: [Math.PI - 1.1, Math.PI + 1.1], s: [Math.PI / 2 - .8, Math.PI / 2 + .8], a: [0, Math.PI * 2] };
+
+function glowMat() { return new MeshStandardMaterial({ color: 0xff5a1f, emissive: 0xff3d00, emissiveIntensity: .55, roughness: .45, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }); }
+
+// ---------- orient a unit (+Y, length 1) part from a to b with its +X facing `front`
+const _m = new Matrix4(), _x = V(), _y = V(), _z = V();
+function place(mesh, a, b, front, scaleY = true) {
+  _y.subVectors(b, a); const len = _y.length() || 1e-6; _y.divideScalar(len);
+  _x.copy(front).addScaledVector(_y, -front.dot(_y)); if (_x.lengthSq() < 1e-8) _x.set(1, 0, 0).addScaledVector(_y, -_y.x);
+  _x.normalize(); _z.crossVectors(_x, _y).normalize();
+  _m.makeBasis(_x, _y, _z); mesh.quaternion.setFromRotationMatrix(_m); mesh.position.copy(a);
+  if (scaleY) mesh.scale.set(1, len, 1);
+}
+
+// ---------- build the body once
+function buildBody() {
+  const g = new Group(), M = {};
+  const part = (name, geo, mat) => { const m = new Mesh(geo, mat); g.add(m); M[name] = m; return m; };
+  for (const s of ['', '2']) {
+    const mat = s ? skinFar : skin;
+    part('thigh' + s, section(PROF.thigh), mat); part('shin' + s, section(PROF.shin), mat);
+    part('upper' + s, section(PROF.upper), mat); part('fore' + s, section(PROF.fore), mat);
+    part('knee' + s, new SphereGeometry(.054, 20, 14), mat); part('ankleB' + s, new SphereGeometry(.036, 16, 12), mat);
+    part('elbow' + s, new SphereGeometry(.04, 18, 12), mat); part('wrist' + s, new SphereGeometry(.028, 14, 10), mat);
+    part('delt' + s, new SphereGeometry(.062, 22, 16), mat); part('hipB' + s, new SphereGeometry(.08, 22, 16), mat);
+    // hand: palm + thumb; foot: heel, sole, toes
+    const hand = new Group(); const palm = new Mesh(new SphereGeometry(1, 16, 12), mat); palm.scale.set(.026, .05, .04); palm.position.set(0, .05, 0); hand.add(palm);
+    const thumb = new Mesh(new SphereGeometry(1, 12, 8), mat); thumb.scale.set(.012, .028, .012); thumb.position.set(.02, .035, .022); hand.add(thumb);
+    g.add(hand); M['hand' + s] = hand;
+    const foot = new Group(); const sole = new Mesh(new SphereGeometry(1, 20, 12), mat); sole.scale.set(.036, .12, .05); sole.position.set(0, .09, 0); foot.add(sole);
+    const heel = new Mesh(new SphereGeometry(.036, 14, 10), mat); heel.position.set(0, -.005, 0); foot.add(heel);
+    g.add(foot); M['foot' + s] = foot;
+  }
+  part('torso', section(PROF.torso, 24, 36), skin); part('neck', section(PROF.neck, 6, 18), skin);
+  part('chestTop', new SphereGeometry(1, 28, 16), skin); M.chestTop.scale.set(.1, .07, .2);
+  const head = new Group(); const skull = new Mesh(new SphereGeometry(1, 32, 24), skin); skull.scale.set(.1, .118, .09); head.add(skull);
+  const jaw = new Mesh(new SphereGeometry(1, 24, 16), skin); jaw.scale.set(.075, .06, .066); jaw.position.set(.03, -.065, 0); head.add(jaw);
+  const nose = new Mesh(new SphereGeometry(1, 12, 8), skin); nose.scale.set(.018, .026, .014); nose.position.set(.098, -.012, 0); head.add(nose);
+  for (const z of [.033, -.033]) {
+    const eye = new Mesh(new SphereGeometry(.0105, 10, 8), eyeMat); eye.position.set(.086, .018, z); head.add(eye);
+    const ear = new Mesh(new SphereGeometry(1, 12, 10), skin); ear.scale.set(.018, .03, .01); ear.position.set(-.005, .0, z * 2.75); head.add(ear);
+  }
+  g.add(head); M.head = head;
+  // muscle shells, built lazily per muscle name
+  g.userData.M = M;
+  return g;
+}
+
+function muscleMesh(name) {
+  const grp = new Group();
+  for (const [p, t0, t1, sd] of MUSC[name] || []) for (const s of (p === 'torso' || p === 'neck' ? [''] : ['', '2'])) {
+    const [a, b] = SIDES[sd];
+    let geo;
+    if (p === 'delt') geo = new SphereGeometry(.068, 18, 12);
+    else geo = section(PROF[p], 14, 20, a, b, Math.max(-.2, t0), t1, .006);
+    if (sd === 's') { const g2 = section(PROF[p], 14, 20, a + Math.PI, b + Math.PI, t0, t1, .006); const m2 = new Mesh(g2, glowMat()); m2.userData = { p, s }; grp.add(m2); }
+    const m = new Mesh(geo, glowMat()); m.userData = { p, s }; grp.add(m);
+  }
+  grp.userData.name = name;
+  return grp;
+}
+
+// ---------- props (cached per exercise)
+function box(x0, x1, y0, y1, zh, mat) { const m = new Mesh(new BoxGeometry(x1 - x0, y1 - y0, zh * 2), mat); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0); return m; }
+function cyl(r, len, mat, seg = 24) { return new Mesh(new CylinderGeometry(r, r, len, seg), mat); }
+function staticProps(ex) {
+  const g = new Group();
+  for (const p of ex.props) {
+    if (p.t === 'mat') { const m = box(-1.25, 1.05, 0, .012, .32, padDark); g.add(m); }
+    if (p.t === 'bench' || p.t === 'box') {
+      if (p.t === 'box') g.add(box(p.x0, p.x1, 0, p.y, .25, pad));
+      else { g.add(box(p.x0, p.x1, p.y - .07, p.y, .17, pad)); for (const x of [p.x0 + .08, p.x1 - .08]) { const l = box(x - .02, x + .02, 0, p.y - .07, .14, steel); g.add(l); } }
+    }
+    if (p.t === 'seat' || p.t === 'recline') {
+      g.add(box(p.x0, p.x1, p.y - .06, p.y, .17, pad)); const post = box((p.x0 + p.x1) / 2 - .025, (p.x0 + p.x1) / 2 + .025, 0, p.y - .06, .025, steel); g.add(post);
+      if (p.back) { const a = V(p.x0 + .02, p.y, 0), b = V(p.back[0], p.back[1], 0), m = new Mesh(new BoxGeometry(.08, 1, .32), pad); place(m, a, b, V(1, 0, 0), false); m.scale.set(1, a.distanceTo(b), 1); m.position.copy(a).lerp(b, .5); m.position.x -= .0; g.add(m); }
+    }
+    if (p.t === 'rail') for (const z of [-.27, .27]) { const c = cyl(.02, p.x1 - p.x0, steel); c.rotation.z = Math.PI / 2; c.position.set((p.x0 + p.x1) / 2, p.y, z); g.add(c); if (p.legs) for (const x of [p.x0 + .05, p.x1 - .05]) { const l = cyl(.018, p.y, steel); l.position.set(x, p.y / 2, z); g.add(l); } }
+    if (p.t === 'pullbar') { const c = cyl(.016, 1.3, chrome); c.rotation.x = Math.PI / 2; c.position.set(p.x, p.y, 0); g.add(c); }
+    if (p.t === 'thighpad') { const c = cyl(.05, .4, pad); c.rotation.x = Math.PI / 2; c.position.set(p.x, p.y, 0); g.add(c); }
+    if (p.t === 'preacher') { const m = new Mesh(new BoxGeometry(.3, .06, .4), pad); m.position.set(p.x - .05, p.y - .1, 0); m.rotation.z = .78; g.add(m); }
+    if (p.t === 'hyper') { const m = new Mesh(new BoxGeometry(.22, .1, .36), pad); m.position.set(p.x + .03, p.y + .01, 0); m.rotation.z = .3; g.add(m); const l = box(p.x - .24, p.x - .2, 0, p.y - .05, .03, steel); g.add(l); }
+    if (p.t === 'cable' && p.from_) { const d = new Mesh(new CylinderGeometry(.06, .06, .04, 24), steel); d.rotation.x = Math.PI / 2; d.position.set(p.from_[0], p.from_[1], 0); g.add(d); }
+  }
+  return g;
+}
+
+// ---------- renderer
+function init() {
+  if (ok !== null) return ok;
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = MAX;
+    renderer = new WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
+    renderer.setPixelRatio(1); renderer.setSize(MAX, MAX, false); renderer.setClearColor(0x000000, 0);
+    renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.outputColorSpace = SRGBColorSpace;
+    scene = new Scene();
+    scene.add(new HemisphereLight(0xffffff, 0x2a2f36, 1.25));
+    const key = new DirectionalLight(0xffffff, 2.1); key.position.set(2.5, 4, 3.5); scene.add(key);
+    const rim = new DirectionalLight(0xffb08a, 1.0); rim.position.set(-3, 2.5, -2.5); scene.add(rim);
+    const fill = new DirectionalLight(0xbfd4ff, .45); fill.position.set(-1, 1, 4); scene.add(fill);
+    cam = new PerspectiveCamera(24, 1, .05, 60);
+    body = buildBody(); scene.add(body);
+    muscleGroup = new Group(); scene.add(muscleGroup);
+    propRoot = new Group(); scene.add(propRoot);
+    // contact shadow under the figure
+    const sc = document.createElement('canvas'); sc.width = sc.height = 128; const sx = sc.getContext('2d'), gr = sx.createRadialGradient(64, 64, 2, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(.6, 'rgba(0,0,0,.18)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); sx.fillStyle = gr; sx.fillRect(0, 0, 128, 128);
+    shadow = new Mesh(new PlaneGeometry(1.3, .8), new MeshBasicMaterial({ map: new CanvasTexture(sc), transparent: true, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2; shadow.position.y = .002; scene.add(shadow);
+    floor = new Mesh(new PlaneGeometry(4, 2), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .022, depthWrite: false }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = .001; scene.add(floor);
+    ok = !!renderer.getContext();
+  } catch (e) { ok = false; }
+  return ok;
+}
+
+// ---------- pose the body from 3D joints J
+const tmp = V(), tmp2 = V();
+function pose(J, front) {
+  const M = body.userData.M, f = P3(front);
+  for (const s of ['', '2']) {
+    const hip = P3(J['hip' + s]), kn = P3(J['knee' + s]), an = P3(J['ankle' + s]), toe = P3(J['toe' + s]);
+    const sh = P3(J['sh' + s]), el = P3(J['elbow' + s]), hd = P3(J['hand' + s]);
+    const toeDir = tmp.subVectors(toe, an).clone();
+    place(M['thigh' + s], hip, kn, toeDir); place(M['shin' + s], kn, an, toeDir);
+    M['knee' + s].position.copy(kn); M['ankleB' + s].position.copy(an); M['hipB' + s].position.copy(hip);
+    const fore = tmp2.subVectors(hd, el).clone(), armFront = fore.clone().addScaledVector(f, .3);
+    place(M['upper' + s], sh, el, armFront); place(M['fore' + s], el, hd, armFront);
+    M['elbow' + s].position.copy(el); M['wrist' + s].position.copy(hd); M['delt' + s].position.copy(sh).addScaledVector(V(0, -1, 0), .01);
+    // hand continues the forearm; foot from ankle to toe with the sole down
+    const hEnd = hd.clone().addScaledVector(fore.clone().normalize(), .1); place(M['hand' + s], hd, hEnd, f, false);
+    const legUp = tmp.subVectors(kn, an).clone(); place(M['foot' + s], an, toe, legUp.negate(), false);
+  }
+  const pel = P3(J.pelvis), ch = P3(J.chest), nk = P3(J.neck), hd = P3(J.head);
+  place(M.torso, pel, ch, f); place(M.neck, ch.clone().addScaledVector(tmp.subVectors(ch, pel).normalize(), -.02), nk, f);
+  M.chestTop.position.copy(ch).addScaledVector(tmp.subVectors(ch, pel).normalize(), -.01); place(M.chestTop, M.chestTop.position.clone(), M.chestTop.position.clone().add(tmp.subVectors(ch, pel).normalize()), f, false);
+  M.chestTop.scale.set(.1, .075, .2);
+  const up = tmp.subVectors(hd, nk).normalize().clone(); place(M.head, hd.clone().addScaledVector(up, -.02), hd.clone().add(up), f, false);
+  return M;
+}
+
+function muscles(list, effort, M) {
+  const want = new Map(list.map(([m, w]) => [m, w]));
+  for (const c of [...muscleGroup.children]) if (!want.has(c.userData.name)) muscleGroup.remove(c);
+  for (const [m] of list) if (!muscleGroup.children.some(c => c.userData.name === m) && MUSC[m]) muscleGroup.add(muscleMesh(m));
+  for (const grp of muscleGroup.children) {
+    const w = want.get(grp.userData.name) || 0, a = effort ? Math.min(.92, (.35 + .6 * effort) * (w > .6 ? 1 : .55)) : 0;
+    for (const mesh of grp.children) {
+      const { p, s } = mesh.userData;
+      mesh.visible = a > .01; mesh.material.opacity = a;
+      const src = p === 'delt' ? M['delt' + s] : p === 'torso' ? M.torso : p === 'neck' ? M.neck : M[p + s];
+      mesh.position.copy(src.position); mesh.quaternion.copy(src.quaternion); mesh.scale.copy(p === 'delt' ? V(1, 1, 1) : src.scale);
+    }
+  }
+}
+
+function buildDyn(ex) {
+  const out = [];
+  ex.props.forEach((p, i) => {
+    const d = { p, objs: [] };
+    if (p.t === 'bar') { const g = new Group(); const shaft = cyl(.014, 1.5, chrome); shaft.rotation.x = Math.PI / 2; g.add(shaft);
+      for (const z of [-.58, .58]) { const pl = cyl(p.r, .05, iron, 40); pl.rotation.x = Math.PI / 2; pl.position.z = z; g.add(pl); const pl2 = cyl(p.r * .78, .07, ironLite, 32); pl2.rotation.x = Math.PI / 2; pl2.position.z = z + Math.sign(z) * .04; g.add(pl2); const col = cyl(.03, .04, chrome); col.rotation.x = Math.PI / 2; col.position.z = z - Math.sign(z) * .05; g.add(col); }
+      d.objs.push(g); }
+    if (p.t === 'db') for (let k = 0; k < 2; k++) { const g = new Group(), handle = cyl(.014, .15, chrome), h1 = cyl(.05, .06, iron, 6), h2 = cyl(.05, .06, iron, 6);
+      if (p.up) { h1.position.y = .085; h2.position.y = -.085; } else { handle.rotation.x = h1.rotation.x = h2.rotation.x = Math.PI / 2; h1.position.z = .085; h2.position.z = -.085; }
+      g.add(handle, h1, h2); d.objs.push(g); }
+    if (p.t === 'kb') { const g = new Group(), bell = new Mesh(new SphereGeometry(.085, 28, 20), iron); bell.scale.set(1, .95, 1); const base = cyl(.05, .012, iron), ring = new Mesh(new TorusGeometry(.045, .011, 10, 28), iron);
+      g.add(bell, base, ring); g.userData = { bell, base, ring }; d.objs.push(g); }
+    if (p.t === 'handle') for (let k = 0; k < 2; k++) { const c = cyl(.016, .12, steel); c.rotation.x = Math.PI / 2; d.objs.push(c); }
+    if (p.t === 'roll') { const c = cyl(.05, .4, pad); c.rotation.x = Math.PI / 2; d.objs.push(c); }
+    if (p.t === 'footplate') { const m = new Mesh(new BoxGeometry(.05, .34, .6), steel); m.rotation.z = (p.ang || 0) * Math.PI / 180 + Math.PI / 2; d.objs.push(m); }
+    if (p.t === 'cable' && p.from_) { for (let k = 0; k < (p.handle === 'bar' ? 1 : 2); k++) d.objs.push(cyl(.004, 1, chrome, 6)); if (p.handle === 'bar') { const bar = cyl(.014, .5, chrome); bar.rotation.x = Math.PI / 2; d.objs.push(bar); } }
+    out.push(d);
+  });
+  return out;
+}
+function props(ex, J, kb) {
+  let c = propCache.get(ex.id); if (!c) { c = { st: staticProps(ex), dyn: buildDyn(ex) }; propCache.set(ex.id, c); }
+  if (propRoot.userData.id !== ex.id) { propRoot.clear(); propRoot.add(c.st); for (const d of c.dyn) for (const o of d.objs) propRoot.add(o); propRoot.userData.id = ex.id; }
+  const mid = (a, b) => P3(a).lerp(P3(b), .5); let kbi = 0;
+  for (const { p, objs } of c.dyn) {
+    if (p.t === 'bar') { const m = mid(J.hand, J.hand2); m.z = 0; objs[0].position.copy(m); }
+    if (p.t === 'db') ['hand', 'hand2'].forEach((h, k) => objs[k].position.copy(P3(J[h])));
+    if (p.t === 'kb') { const k = kb.filter(q => q.p === p)[0] || kb[kbi]; kbi++; if (!k) continue; const { bell, base, ring } = objs[0].userData, cc = P3(k.c), hd = P3(k.h);
+      bell.position.copy(cc); base.position.copy(cc).add(V(0, -.08, 0)); base.visible = !p.bu; ring.position.copy(hd).lerp(cc, .42); const dd = cc.clone().sub(hd); ring.rotation.set(0, 0, Math.atan2(dd.y, dd.x) + Math.PI / 2); }
+    if (p.t === 'handle') ['hand', 'hand2'].forEach((h, k) => objs[k].position.copy(P3(J[h])));
+    if (p.t === 'roll') { objs[0].position.copy(P3(J.ankle)); objs[0].position.z = 0; }
+    if (p.t === 'footplate') { const a = P3(J.ankle); objs[0].position.set(a.x + .04, a.y, 0); }
+    if (p.t === 'cable' && p.from_) { const a = V(p.from_[0], p.from_[1], 0), hs = p.handle === 'bar' ? ['hand'] : ['hand', 'hand2'];
+      hs.forEach((h, k) => { const b = P3(J[h]); if (p.handle === 'bar') b.z = 0; place(objs[k], a, b, V(1, 0, 0)); if (p.handle === 'bar') objs[hs.length].position.copy(b); }); }
+  }
+}
+
+// ---------- camera
+const DIRS = { side: V(0, .1, 1).normalize(), '34': V(Math.sin(.9), .26, Math.cos(.9)).normalize(), front: V(1, .1, 0).normalize() };
+function frame(view, bounds, aspect) {
+  const d = DIRS[view] || DIRS.side, c = V((bounds[0] + bounds[3]) / 2, (bounds[1] + bounds[4]) / 2, (bounds[2] + bounds[5]) / 2);
+  const right = V().crossVectors(V(0, 1, 0), d).normalize(), upv = V().crossVectors(d, right).normalize();
+  let w = 0, h = 0, dep = 0;
+  for (const x of [bounds[0], bounds[3]]) for (const y of [bounds[1], bounds[4]]) for (const z of [bounds[2], bounds[5]]) {
+    const q = V(x, y, z).sub(c); w = Math.max(w, Math.abs(q.dot(right))); h = Math.max(h, Math.abs(q.dot(upv))); dep = Math.max(dep, Math.abs(q.dot(d)));
+  }
+  const t = Math.tan(cam.fov * Math.PI / 360), dist = Math.max(h / t, w / (t * aspect)) * 1.08 + dep * .55;
+  cam.aspect = aspect; cam.position.copy(c).addScaledVector(d, dist); cam.up.set(0, 1, 0); cam.lookAt(c); cam.updateProjectionMatrix();
+}
+
+// spec: { ctx, W, H, dpr, ex, J, front, view, bounds, muscles, effort, kb }
+function draw(spec) {
+  if (!init()) return null;
+  const { ctx, W, H, dpr } = spec, w = Math.min(MAX, Math.round(W * dpr)), h = Math.min(MAX, Math.round(H * dpr));
+  const M = pose(spec.J, spec.front);
+  muscles(spec.muscles, spec.effort, M); props(spec.ex, spec.J, spec.kb || []);
+  const hx = (spec.J.ankle[0] + spec.J.ankle2[0] + spec.J.pelvis[0] * 2) / 4; shadow.position.x = hx; floor.position.x = hx;
+  frame(spec.view, spec.bounds, w / h);
+  renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h); renderer.setScissorTest(true);
+  renderer.render(scene, cam);
+  ctx.drawImage(renderer.domElement, 0, MAX - h, w, h, 0, 0, W, H);
+  // 3D point -> CSS px in this canvas
+  return q => { const v = P3(q).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
+}
+
+window.Body3D = { ok: () => init(), draw };

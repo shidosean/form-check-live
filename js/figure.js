@@ -118,6 +118,30 @@
   };
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
+  function joints3d(P, id) {
+    const Z = Object.assign({ hip: .1, ank: .13, sh: .19, hand: null, elOut: .03 }, Z3[id] || {}), handZ = Z.hand != null ? Z.hand : .21, J = {};
+    const pt = (p, z) => [p[0], p[1], z];
+    for (const [s, sg] of [['', 1], ['2', -1]]) {
+      J['hip' + s] = pt(P.hip, Z.hip * sg); J['knee' + s] = pt(P['knee' + s], (Z.knee != null ? Z.knee : Z.ank) * sg); J['ankle' + s] = pt(P['ankle' + s], Z.ank * sg); J['toe' + s] = pt(P['toe' + s], (Z.ank + .02) * sg);
+      J['sh' + s] = pt(P.sh, Z.sh * sg); J['hand' + s] = pt(P['hand' + s], handZ * sg); J['elbow' + s] = pt(P['elbow' + s], ((Z.sh + handZ) / 2 + Z.elOut) * sg);
+    }
+    J.neck = pt(P.neck, 0); J.head = pt(P.head, 0); J.pelvis = pt(P.hip, 0); J.chest = pt(P.sh, 0);
+    return J;
+  }
+  // front-view moves (jumping jack, lateral raise): build 3D joints from leg spread and arm raise
+  function jointsFront(k) {
+    const legLen = L.thigh + L.shin, sp = rad(k.spread || 0), hipY = .08 + legLen * Math.cos(sp), ab = rad(k.abd || 0), J = {};
+    for (const [s, sg] of [['', 1], ['2', -1]]) {
+      const hip = [0, hipY, .1 * sg], an = [0, .08, sg * (.1 + legLen * Math.sin(sp))];
+      J['hip' + s] = hip; J['ankle' + s] = an; J['knee' + s] = hip.map((v, i) => (v + an[i]) / 2 + (i === 0 ? .01 : 0)); J['toe' + s] = [an[0] + L.foot, an[1] - .02, an[2]];
+      const sh = [0, hipY + L.trunk - .02, .19 * sg], arm = L.upper + L.fore, hd = [0.02, sh[1] - Math.cos(ab) * arm, sh[2] + sg * Math.sin(ab) * arm];
+      J['sh' + s] = sh; J['hand' + s] = hd; J['elbow' + s] = sh.map((v, i) => v + (hd[i] - v) * L.upper / arm);
+    }
+    J.pelvis = [0, hipY, 0]; J.chest = [0, hipY + L.trunk, 0]; J.neck = [0, hipY + L.trunk + L.neck, 0]; J.head = [0, hipY + L.trunk + L.neck + L.head, 0];
+    return J;
+  }
+  const useGL = () => !!(window.Body3D && !window.__FLAT_FIGURE && window.Body3D.ok());
+
   class Figure {
     constructor(canvas, ex, opts = {}) {
       this.c = canvas; this.ex = ex; this.o = opts; this.ctx = canvas.getContext('2d');
@@ -141,6 +165,7 @@
       return { ph, r: keyAt(this.ex.keys, ph.mix) };
     }
     draw(now = performance.now()) {
+      if (this.c.clientWidth < 240 && useGL()) { if (now - (this._last || 0) < 45) return; this._last = now; }   // small thumbnails: ~22 fps to save battery
       const c = this.c, ctx = this.ctx, dpr = Math.min(3, window.devicePixelRatio || 1);
       const W = c.clientWidth, H = c.clientHeight; if (!W || !H) return;
       if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
@@ -154,6 +179,7 @@
       ctx.fillStyle = g; ctx.fillRect(-W, -W, W * 2, W * 2); ctx.restore();
       ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(8, floorY); ctx.lineTo(W - 8, floorY); ctx.stroke(); }
       const time = (now - this.t0) / 1000;
+      if (useGL()) return this.drawGL(ctx, W, H, dpr, time);
       if (this.ex.view === 'front') return this.drawFront(ctx, T, s, time);
       const { ph, r } = this.pose(time), P = solve(r);
       if (this.o.onPhase && ph.dir !== this._dir) { this._dir = ph.dir; this.o.onPhase(ph.dir); }
@@ -173,6 +199,50 @@
       if (glow) this.glowArms(ctx, T, s, P, glow);
       this.props(ctx, T, s, P, 'front');
       if (this.o.labels) this.labels(ctx, T, s, P, r, W);
+    }
+    // ---- realistic 3D body (three.js), same poses as the 2D figure
+    bounds3d() {
+      if (this._b3) return this._b3;
+      const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], inc = q => { for (let i = 0; i < 3; i++) { b[i] = Math.min(b[i], q[i] || 0); b[i + 3] = Math.max(b[i + 3], q[i] || 0); } };
+      const n = this.ex.keys.length > 2 ? 16 : 6;
+      for (let i = 0; i <= n; i++) {
+        const k = keyAt(this.ex.keys, i / n), J = this.ex.view === 'front' ? jointsFront(k) : joints3d(solve(k), this.ex.id);
+        for (const q of Object.values(J)) inc(q); inc([J.head[0], J.head[1] + L.head + .02, J.head[2]]);
+      }
+      for (const p of this.ex.props) {
+        if ('x0' in p) { inc([p.x0, p.y, -.2]); inc([p.x1, p.y, .2]); inc([p.x0, 0, 0]); }
+        if (p.back) inc([p.back[0], p.back[1], 0]); if (p.from_) inc([p.from_[0], p.from_[1], 0]);
+        if ('x' in p && 'y' in p) inc([p.x, p.y + .05, 0]);
+        if (p.t === 'bar') { inc([b[0], b[1], -.62]); inc([b[3], b[4], .62]); }
+      }
+      inc([b[0], 0, b[2]]);
+      b[0] -= .12; b[3] += .12; b[4] += .06;
+      return (this._b3 = b);
+    }
+    drawGL(ctx, W, H, dpr, time) {
+      const ph = this.o.mix != null ? { mix: this.o.mix, effort: 1 } : phase(this.ex, time, this.o.slow || 1);
+      if (this.o.onPhase && ph.dir !== this._dir) { this._dir = ph.dir; this.o.onPhase(ph.dir); }
+      const r = keyAt(this.ex.keys, ph.mix), front3 = this.ex.view === 'front';
+      const P = front3 ? null : solve(r), J = front3 ? jointsFront(r) : joints3d(P, this.ex.id);
+      const fr = front3 ? [1, 0, 0] : [Math.cos(rad(r.trunk)), -Math.sin(rad(r.trunk)), 0];
+      const kb = [];
+      if (!front3) for (const p of this.ex.props) if (p.t === 'kb') {
+        const hn = p.at || 'hand', two = !p.one, h2d = two ? [(P.hand[0] + P.hand2[0]) / 2, (P.hand[1] + P.hand2[1]) / 2] : P[hn];
+        const e2d = two ? [(P.elbow[0] + P.elbow2[0]) / 2, (P.elbow[1] + P.elbow2[1]) / 2] : P[hn === 'hand2' ? 'elbow2' : 'elbow'], k = kbAt(h2d, e2d, p);
+        const z = two ? (J.hand[2] + J.hand2[2]) / 2 : J[hn][2]; kb.push({ p, c: [k.c[0], k.c[1], z], h: [k.h[0], k.h[1], z] });
+      }
+      const view = this.o.view3d ? '34' : front3 ? 'front' : 'side', glow = this.o.glow !== false ? ph.effort : 0;
+      ctx.clearRect(0, 0, W, H);
+      const proj = Body3D.draw({ ctx, W, H, dpr, ex: this.ex, J, front: fr, view, bounds: this.bounds3d(), muscles: this.muscles(), effort: glow, kb });
+      if (!proj) return;
+      if (this.o.labels && !this.o.view3d && !front3) {
+        if (this.o.mix == null && this.ex.props.some(p => ['bar', 'db', 'kb'].includes(p.t))) {
+          if (!this._trail3) { const kbp = this.ex.props.find(p => p.t === 'kb'); this._trail3 = []; for (let i = 0; i <= 40; i++) { const Q = solve(keyAt(this.ex.keys, i / 40)), Jq = joints3d(Q, this.ex.id); const c = kbp ? kbAt(Q.hand, Q.elbow, kbp).c : Q.hand; this._trail3.push([c[0], c[1], Jq.hand[2]]); } }
+          ctx.save(); ctx.setLineDash([2, 5]); ctx.strokeStyle = 'rgba(255,138,92,.6)'; ctx.lineWidth = 1.6; ctx.beginPath(); this._trail3.forEach((q, i) => { const t = proj(q); i ? ctx.lineTo(...t) : ctx.moveTo(...t); }); ctx.stroke(); ctx.restore();
+        }
+        const P2 = {}; for (const [k, v] of Object.entries(J)) P2[k] = proj(v);
+        this.labels(ctx, p => p, 1, P2, r, W);
+      }
     }
     // one side's leg and arm (s2 '' near, '2' far); part: 'leg' | 'arm' | both
     body(ctx, T, s, P, r, s2, col, part) {
