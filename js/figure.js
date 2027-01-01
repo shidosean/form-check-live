@@ -104,7 +104,7 @@
   // left/right widths for the 3/4 view: hand grip (half width), feet, knees
   const Z3 = {
     'kb-pullover': { hand: .05, elOut: .06, ank: .14 }, 'kb-glute-bridge': { hand: .06, ank: .14 }, 'kb-calf-raise': { hand: .24, ank: .12 }, 'kb-goblet-reverse-lunge': { hand: .05, ank: .11, elOut: .06 },
-    'kb-half-kneeling-press': { hand: .16, ank: .11, elOut: .05 }, 'kb-situp': { hand: .05, elOut: .06, ank: .14 }, 'kb-dead-bug': { hand: .05, ank: .12 }, 'kb-waiter-walk': { hand: .17, ank: .1 },
+    'kb-half-kneeling-press': { hand: .21, ank: .11, elOut: .05 }, 'kb-situp': { hand: .05, elOut: .06, ank: .14 }, 'kb-dead-bug': { hand: .05, ank: .12 }, 'kb-waiter-walk': { hand: .17, ank: .1 },
     'kb-rack-carry': { hand: .15, ank: .1 }, 'kb-good-morning': { hand: .05, elOut: .06, ank: .14 }, 'kb-around-the-world': { hand: .22, ank: .12 }, 'kb-figure-8': { hand: .05, ank: .24, knee: .25 },
     squat: { hand: .42, ank: .2, knee: .22 }, 'bw-squat': { hand: .16, ank: .2, knee: .22 }, 'goblet-squat': { hand: .05, ank: .2, knee: .22, elOut: .06 }, 'front-squat': { hand: .22, ank: .18, knee: .2, elOut: .06 },
     lunge: { ank: .11 }, 'split-squat': { ank: .11 }, 'step-up': { ank: .12 }, rdl: { hand: .24 }, deadlift: { hand: .25, ank: .13 }, 'hip-thrust': { hand: .3, ank: .16 }, 'glute-bridge': { hand: .24, ank: .14 },
@@ -114,13 +114,32 @@
     'front-raise': { hand: .2 }, curl: { hand: .22 }, 'hammer-curl': { hand: .22 }, 'preacher-curl': { hand: .2 }, pushdown: { hand: .1 }, skullcrusher: { hand: .14 }, 'oh-ext': { hand: .05, elOut: .04 }, 'bench-dip': { hand: .22, ank: .14 },
     plank: { hand: .12, ank: .1 }, crunch: { hand: .12, ank: .14 }, 'leg-raise': { hand: .4, ank: .08 }, 'dead-bug': { hand: .19, ank: .12 }, 'mountain-climber': { hand: .26, ank: .1 }, 'kb-swing': { hand: .03, ank: .2 }, 'kb-deadlift': { hand: .03, ank: .16 }, 'kb-sumo-deadlift': { hand: .03, ank: .32, knee: .34 }, 'kb-suitcase-deadlift': { hand: .24 }, 'kb-single-leg-rdl': { hand: .04, ank: .1 },
     'kb-swing-1arm': { hand: .05, ank: .2 }, 'kb-american-swing': { hand: .04, ank: .2, elOut: .04 }, 'kb-clean': { hand: .12, ank: .18 }, 'kb-snatch': { hand: .16, ank: .18 }, 'kb-high-pull': { hand: .04, ank: .3, knee: .3, elOut: .16 },
-    'kb-press': { hand: .16, elOut: .05 }, 'kb-bottoms-up-press': { hand: .16, elOut: .05 }, 'kb-push-press': { hand: .16, elOut: .05 }, 'kb-clean-press': { hand: .16, ank: .18, elOut: .05 }, 'kb-floor-press': { hand: .26, ank: .14 },
-    'kb-goblet-squat': { hand: .05, ank: .2, knee: .22, elOut: .06 }, 'kb-front-squat': { hand: .14, ank: .2, knee: .22 }, 'kb-thruster': { hand: .14, ank: .2, knee: .22 }, 'kb-racked-lunge': { hand: .14, ank: .11 },
+    'kb-press': { hand: .21, elOut: .05 }, 'kb-bottoms-up-press': { hand: .21, elOut: .05 }, 'kb-push-press': { hand: .21, elOut: .05 }, 'kb-clean-press': { hand: .21, ank: .18, elOut: .05 }, 'kb-floor-press': { hand: .26, ank: .14 },
+    'kb-goblet-squat': { hand: .05, ank: .2, knee: .22, elOut: .06 }, 'kb-front-squat': { hand: .14, ank: .2, knee: .22 }, 'kb-thruster': { hand: .2, ank: .2, knee: .22 }, 'kb-racked-lunge': { hand: .14, ank: .11 },
     'kb-row': { hand: .2, ank: .16 }, 'kb-gorilla-row': { hand: .12, ank: .32, knee: .3 }, 'kb-renegade-row': { hand: .2, ank: .22 }, 'kb-halo': { hand: .05, elOut: .12 }, 'kb-windmill': { hand: .2, ank: .22 },
     'kb-turkish-get-up': { hand: .2, ank: .14 }, 'kb-suitcase-carry': { hand: .24, ank: .1 }, 'kb-curl': { hand: .05 }, 'kb-oh-ext': { hand: .05, elOut: .06 }, 'calf-raise': { hand: .21, ank: .12 },
   };
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
+  // Presses in 3D: the 2D rig can only swing the elbow forward, but in a real press the forearm stays upright under the
+  // weight and the elbow moves out to the side as it rises (tucked to the ribs at the rack). Keep the hand, and put the
+  // elbow where the upper and lower arm meet, as close as possible to "below the hand, out and slightly forward".
+  const PRESS3D = { 'kb-press': [.45, .8], 'kb-bottoms-up-press': [.45, .8], 'kb-half-kneeling-press': [.45, .8], 'kb-push-press': [.45, .8], 'kb-clean-press': [.45, .8],
+    'kb-thruster': [.45, .8], 'db-press': [.2, 1], 'shoulder-press-m': [.2, 1], 'kb-waiter-walk': [.3, .6] };
+  function pressArm(J, s, [fwd, out]) {
+    const sh = J['sh' + s], hd = J['hand' + s], sg = Math.sign(sh[2]) || 1, U = L.upper, F = L.fore;
+    const ax = hd.map((v, i) => v - sh[i]), d = Math.hypot(...ax); if (d < 1e-4) return;
+    const n = ax.map(v => v / d), up = Math.max(0, Math.min(1, (hd[1] - sh[1] + .05) / .25));   // 0 at the rack, 1 once the bell is above the shoulder
+    if (d >= U + F - 1e-4) { J['elbow' + s] = sh.map((v, i) => v + n[i] * U); return; }
+    const a = (U * U - F * F + d * d) / (2 * d), h = Math.sqrt(Math.max(0, U * U - a * a)), c = sh.map((v, i) => v + n[i] * a);
+    const pref = [fwd * (1 - .4 * up) + .25 * (1 - up), -1, sg * out * up], dp = pref[0] * n[0] + pref[1] * n[1] + pref[2] * n[2];
+    const pp = pref.map((v, i) => v - dp * n[i]), pl = Math.hypot(...pp); if (pl < 1e-6) return;
+    J['elbow' + s] = c.map((v, i) => v + h * pp[i] / pl);
+  }
+  // kept weight fixes (see Figure.weightFixes): memory + this device, versioned so a body change recalculates
+  const WF_N = 10, WF_VER = 'wf11', WF = new Map();
+  const wfGet = key => { if (WF.has(key)) return WF.get(key); try { const v = JSON.parse(localStorage.getItem('fc:' + WF_VER + ':' + key) || 'null'); if (Array.isArray(v) && v.length === WF_N + 1) { WF.set(key, v); return v; } } catch (e) {} return null; };
+  const wfPut = (key, v) => { WF.set(key, v); try { localStorage.setItem('fc:' + WF_VER + ':' + key, JSON.stringify(v)); } catch (e) {} };
   // which body the 3D figure shows: 'm' or 'f'. Saved choice first, else the sex set on the Goal tab
   let BODY = 'm';
   try { const v = JSON.parse(localStorage.getItem('fc:fig') || 'null') || (JSON.parse(localStorage.getItem('fc:fuel') || 'null') || {}).sex; if (v === 'f' || v === 'm') BODY = v; } catch (e) {}
@@ -212,6 +231,7 @@
 
   class Figure {
     constructor(canvas, ex, opts = {}) {
+      this.big = opts.big != null ? !!opts.big : !!(opts.labels || opts.view3d) || (canvas.clientWidth || 0) >= 240;   // big figures work out weight fixes; thumbnails only use saved ones
       this.c = canvas; this.ex = ex; this.o = opts; this.ctx = canvas.getContext('2d');
       this.t0 = performance.now() - (opts.offset || 0); this.fitBox();
     }
@@ -258,7 +278,6 @@
       // floor shadow and the path the weight travels (detail view)
       if (!this.o.thumb) { const cx = (P.ankle[0] + P.ankle2[0] + P.hip[0] * 2) / 4, sp = T([cx, 0]); ctx.save(); ctx.translate(sp[0], sp[1]); ctx.scale(1, .18);
         const g = ctx.createRadialGradient(0, 0, 1, 0, 0, .5 * s); g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, .5 * s, 0, 7); ctx.fill(); ctx.restore(); }
-      if (this.o.labels && this.o.mix == null) this.trail(ctx, T, s, P);
       this.body(ctx, T, s, P, r, '2', far);
       this.torso(ctx, T, s, P, r, near);
       this.body(ctx, T, s, P, r, '', near, 'leg');
@@ -288,31 +307,88 @@
       return (this._b3 = b);
     }
     // a few poses through the rep, used once to fit the equipment around this body
+    // poses used to fit the pads; refitted once the weight fixes (which move the hands) are ready
     fitPoses() {
-      if (this._fitFor !== BODY) { this._fitFor = BODY; this._fit = []; for (let i = 0; i <= 20; i++) { const { J, fr } = this.pose3(i / 20); this._fit.push({ J, front: fr }); } }
+      const tag = BODY + (this.hasWeights() && wfGet(this.ex.id + '|' + BODY) ? ':w' : ':r');
+      if (this._fitFor !== tag) { this._fitFor = tag; this._fit = []; const w = tag.endsWith(':w');
+        for (let i = 0; i <= 20; i++) { const { J, fr } = w ? this.pose3(i / 20) : this.rawPose3(i / 20); this._fit.push({ J, front: fr }); } this._fit.tag = tag; }
       return this._fit;
     }
-    // the 3D joints for a point in the rep (0 = start, 1 = end)
-    pose3(mix) {
-      const r = keyAt(this.ex.keys, mix), front3 = this.ex.view === 'front';
+    // the 3D joints for a point in the rep (0 = start, 1 = end), before weights are kept clear of the body
+    // keys may set hz (how far out to the side the bell hand is, m) in some poses, e.g. between the legs at the back of a swing;
+    // poses without it use the exercise's normal width, so it blends smoothly
+    keys3() {
+      if (!this._k3) { const ks = this.ex.keys, def = (Z3[this.ex.id] || {}).hand != null ? Z3[this.ex.id].hand : .21;
+        this._k3 = ks.some(k => k.hz != null) ? ks.map(k => k.hz != null ? k : { ...k, hz: def }) : ks; }
+      return this._k3;
+    }
+    rawPose3(mix) {
+      const r = keyAt(this.keys3(), mix), front3 = this.ex.view === 'front';
       const P = front3 ? null : solve(r), J = front3 ? jointsFront(r) : joints3d(P, this.ex.id, this.ex.props);
+      if (!front3 && r.hz != null) { const sg = Math.sign(J.hand[2]) || 1, oz = J.hand[2]; J.hand[2] = sg * r.hz; J.elbow[2] += (J.hand[2] - oz) * .5; }
+      if (!front3 && PRESS3D[this.ex.id]) for (const s of ['', '2']) if (J['hand' + s]) pressArm(J, s, PRESS3D[this.ex.id]);
       const fr = front3 ? [1, 0, 0] : [Math.cos(rad(r.trunk)), -Math.sin(rad(r.trunk)), 0];
       return { r, front3, P, J, fr };
+    }
+    // bells, bars and dumbbells in 3D: between both hands or hanging from one (shifted with the hands)
+    kbList(P, J, front3, sh) {
+      const kb = [], add3 = (a, d) => d ? [a[0] + d[0], a[1] + d[1], a[2] + d[2]] : a;
+      for (const p of this.ex.props) if (p.t === 'kb') {
+        const two = !p.one, hn = p.at || 'hand', d = sh && (two ? (sh.hand && sh.hand2 ? sh.hand.map((v, i) => (v + sh.hand2[i]) / 2) : sh.hand || sh.hand2) : sh[hn]);
+        if (front3) { const h = two ? J.hand.map((v, i) => (v + J.hand2[i]) / 2) : J[hn]; kb.push({ p, c: [h[0], h[1] + (p.bu ? .1 : -(p.horns ? .09 : .1)), h[2]], h: h.slice() }); continue; }
+        if (PRESS3D[this.ex.id] && !two && !p.bu && !p.horns) {
+          const hd = J[hn], el = J[hn === 'hand2' ? 'elbow2' : 'elbow'], u = hd.map((v, i) => v - el[i]), ul = Math.hypot(...u) || 1, un = u.map(v => v / ul);
+          if (un[1] > .45) { const w = Math.min(1, (un[1] - .45) / .35), hang = [hd[0], hd[1] - .1, hd[2]], rest = [hd[0] - un[0] * .04 - .075, hd[1] - un[1] * .04, hd[2] - un[2] * .04];
+            kb.push({ p, c: hang.map((v, i) => v + (rest[i] - v) * w), h: hd.slice() }); continue; }
+        }
+        const h2d = two ? [(P.hand[0] + P.hand2[0]) / 2, (P.hand[1] + P.hand2[1]) / 2] : P[hn];
+        const e2d = two ? [(P.elbow[0] + P.elbow2[0]) / 2, (P.elbow[1] + P.elbow2[1]) / 2] : P[hn === 'hand2' ? 'elbow2' : 'elbow'], k = kbAt(h2d, e2d, p);
+        const z = (two ? (J.hand[2] + J.hand2[2]) / 2 : J[hn][2]) - (d ? d[2] : 0);   // J is already shifted, P is not: add the shift once
+        kb.push({ p, c: add3([k.c[0], k.c[1], z], d), h: add3([k.h[0], k.h[1], z], d) });
+      }
+      return kb;
+    }
+    // per body: the hand shifts (in metres) that keep the weights clear of the body, at 11 points through the rep.
+    // Worked out once per exercise and body, then kept (in memory and on this device). A big figure works it out a couple
+    // of points per frame so nothing stutters; thumbnails only use results already worked out.
+    hasWeights() { return this.ex.props.some(p => p.t === 'bar' || p.t === 'db' || p.t === 'kb'); }
+    wfSample(i) {
+      const { P, J, fr, front3 } = this.rawPose3(i / WF_N), tot = {};
+      for (let pass = 0; pass < 4; pass++) {   // the arms follow the hands a little, so check the moved pose again and add any extra shift
+        const Jp = JSON.parse(JSON.stringify(J));
+        for (const [h, d] of Object.entries(tot)) { Jp[h] = Jp[h].map((v, k) => v + d[k]); const e = h === 'hand' ? 'elbow' : 'elbow2'; Jp[e] = Jp[e].map((v, k) => v + d[k] * .5); }
+        const f = Body3D.weightFix({ ex: this.ex, J: Jp, front: fr, kb: this.kbList(P, Jp, front3, Object.keys(tot).length ? tot : null), sex: BODY }) || {};
+        if (!Object.keys(f).length) break;
+        for (const [h, d] of Object.entries(f)) tot[h] = (tot[h] || [0, 0, 0]).map((v, k) => +(v + d[k]).toFixed(4));
+      }
+      return tot;
+    }
+    weightFixes(sync) {
+      if (!useGL() || !Body3D.weightFix || !this.hasWeights()) return null;
+      const key = this.ex.id + '|' + BODY; let wf = wfGet(key); if (wf) return wf;
+      if (sync) { wf = []; for (let i = 0; i <= WF_N; i++) wf.push(this.wfSample(i)); wfPut(key, wf); return wf; }
+      if (!this.big) return null;
+      if (!this._job || this._job.key !== key) this._job = { key, out: [] };
+      const t0 = performance.now();
+      while (this._job.out.length <= WF_N && performance.now() - t0 < 12) this._job.out.push(this.wfSample(this._job.out.length));
+      if (this._job.out.length > WF_N) { wfPut(key, this._job.out); this._job = null; return wfGet(key); }
+      return null;
+    }
+    pose3(mix, sync) {
+      const o = this.rawPose3(mix), wf = this.weightFixes(sync); if (!wf) return o;
+      const x = Math.max(0, Math.min(1, mix)) * WF_N, i = Math.min(WF_N - 1, Math.floor(x)), t = x - i, A = wf[i], B = wf[i + 1], sh = {};
+      for (const h of ['hand', 'hand2']) {
+        const a = A[h] || [0, 0, 0], b = B[h] || [0, 0, 0]; if (!A[h] && !B[h]) continue;
+        const d = a.map((v, k) => v + (b[k] - v) * t); sh[h] = d;
+        o.J[h] = o.J[h].map((v, k) => v + d[k]); const e = h === 'hand' ? 'elbow' : 'elbow2'; o.J[e] = o.J[e].map((v, k) => v + d[k] * .5);
+      }
+      o.sh = sh; return o;
     }
     drawGL(ctx, W, H, dpr, time) {
       const ph = this.o.mix != null ? { mix: this.o.mix, effort: 1 } : phase(this.ex, time, this.o.slow || 1);
       if (this.o.onPhase && ph.dir !== this._dir) { this._dir = ph.dir; this.o.onPhase(ph.dir); }
-      const { r, front3, P, J, fr } = this.pose3(ph.mix);
-      const kb = [];
-      if (!front3) for (const p of this.ex.props) if (p.t === 'kb') {
-        const hn = p.at || 'hand', two = !p.one, h2d = two ? [(P.hand[0] + P.hand2[0]) / 2, (P.hand[1] + P.hand2[1]) / 2] : P[hn];
-        const e2d = two ? [(P.elbow[0] + P.elbow2[0]) / 2, (P.elbow[1] + P.elbow2[1]) / 2] : P[hn === 'hand2' ? 'elbow2' : 'elbow'], k = kbAt(h2d, e2d, p);
-        const z = two ? (J.hand[2] + J.hand2[2]) / 2 : J[hn][2]; kb.push({ p, c: [k.c[0], k.c[1], z], h: [k.h[0], k.h[1], z] });
-      }
-      if (front3) for (const p of this.ex.props) if (p.t === 'kb') {   // bell in the front view: between both hands, or hanging from one
-        const two = !p.one, h = two ? J.hand.map((v, i) => (v + J.hand2[i]) / 2) : J[p.at || 'hand'];
-        kb.push({ p, c: [h[0], h[1] + (p.bu ? .1 : -(p.horns ? .09 : .1)), h[2]], h: h.slice() });
-      }
+      const { r, front3, P, J, fr, sh } = this.pose3(ph.mix);
+      const kb = this.kbList(P, J, front3, sh);
       const view = this.o.view3d ? '34' : front3 ? 'front' : 'side', target = this.o.glow !== false ? ph.effort : 0;
       // glow eases between phases instead of switching (smooth, no popping)
       const dt = Math.min(.1, Math.max(0, time - (this._t || time))); this._t = time;
@@ -321,10 +397,6 @@
       const proj = Body3D.draw({ ctx, W, H, dpr, ex: this.ex, J, front: fr, view, bounds: this.bounds3d(), muscles: this.muscles(), effort: glow, kb, time, sex: BODY, fitPoses: this.fitPoses() });
       if (!proj) return;
       if (this.o.labels && !this.o.view3d && !front3) {
-        if (this.o.mix == null && this.ex.props.some(p => ['bar', 'db', 'kb'].includes(p.t))) {
-          if (!this._trail3) { const kbp = this.ex.props.find(p => p.t === 'kb'); this._trail3 = []; for (let i = 0; i <= 40; i++) { const Q = solve(keyAt(this.ex.keys, i / 40)), Jq = joints3d(Q, this.ex.id); const c = kbp ? kbAt(Q.hand, Q.elbow, kbp).c : Q.hand; this._trail3.push([c[0], c[1], Jq.hand[2]]); } }
-          ctx.save(); ctx.setLineDash([2, 5]); ctx.strokeStyle = 'rgba(255,138,92,.6)'; ctx.lineWidth = 1.6; ctx.beginPath(); this._trail3.forEach((q, i) => { const t = proj(q); i ? ctx.lineTo(...t) : ctx.moveTo(...t); }); ctx.stroke(); ctx.restore();
-        }
         this.stableLabels(ctx, proj, J, W, H);
       }
     }
@@ -615,17 +687,42 @@
     BODY = sex === 'f' ? 'f' : 'm';
     if (save) try { localStorage.setItem('fc:fig', JSON.stringify(BODY)); } catch (e) {}
     statics.forEach(f => f.c.isConnected ? requestAnimationFrame(() => f.draw()) : statics.delete(f));
+    if (warmAll) warm(warmAll);
   }
   // test helper: where every body part ends up at a point in the rep (used by the floor check)
   function probe(ex, mix, sex) {
     if (!useGL() || !Body3D.probe) return null;
     const keep = BODY; BODY = sex || BODY;
-    try { const f = new Figure(document.createElement('canvas'), ex, {}), { J, fr } = f.pose3(mix); return Body3D.probe({ ex, J, front: fr, sex: BODY }); } finally { BODY = keep; }
+    try { const f = new Figure(document.createElement('canvas'), ex, {}), { J, fr } = f.pose3(mix, true); return Body3D.probe({ ex, J, front: fr, sex: BODY }); } finally { BODY = keep; }
+  }
+  function probeWeights(ex, mix, sex) {
+    if (!useGL() || !Body3D.probeWeights) return null;
+    const keep = BODY; BODY = sex || BODY;
+    try { const f = new Figure(document.createElement('canvas'), ex, {}), { P, J, fr, front3, sh } = f.pose3(mix, true); return Body3D.probeWeights({ ex, J, front: fr, kb: f.kbList(P, J, front3, sh), sex: BODY }); } finally { BODY = keep; }
   }
   function probeProps(ex, mix, sex) {
     if (!useGL() || !Body3D.probeProps) return null;
     const keep = BODY; BODY = sex || BODY;
-    try { const f = new Figure(document.createElement('canvas'), ex, {}), { J, fr } = f.pose3(mix); return Body3D.probeProps({ ex, J, front: fr, sex: BODY, fitPoses: f.fitPoses() }); } finally { BODY = keep; }
+    try { const f = new Figure(document.createElement('canvas'), ex, {}); f.weightFixes(true); const { J, fr } = f.pose3(mix, true); return Body3D.probeProps({ ex, J, front: fr, sex: BODY, fitPoses: f.fitPoses() }); } finally { BODY = keep; }
   }
-  window.FormFigure = { animate, stop, solve, MUSCLE, setBody, body: () => BODY, probe, probeProps };
+  // work out (and save) every exercise's weight fixes in idle moments, a few ms at a time, so list previews are right too
+  let warmQ = [], warmF = null, warmOn = false, warmAll = null;
+  function warm(list) {
+    warmAll = list;
+    warmQ = list.filter(ex => ex.props.some(p => p.t === 'bar' || p.t === 'db' || p.t === 'kb'));
+    if (warmOn) return; warmOn = true;
+    const idle = cb => (window.requestIdleCallback ? requestIdleCallback(cb, { timeout: 500 }) : setTimeout(() => cb({ timeRemaining: () => 10 }), 60));
+    const tick = dl => {
+      if (!useGL()) { warmOn = false; return; }
+      const t0 = performance.now();
+      while (performance.now() - t0 < Math.min(12, Math.max(4, dl.timeRemaining ? dl.timeRemaining() : 10))) {
+        if (!warmF) { const ex = warmQ.shift(); if (!ex) { warmOn = false; return; } warmF = new Figure(document.createElement('canvas'), ex, { big: true }); }
+        if (warmF.weightFixes()) warmF = null;
+      }
+      idle(tick);
+    };
+    idle(tick);
+  }
+  window.addEventListener('body3d-ready', () => { if (warmQ.length && !warmOn) warm(warmQ); });
+  window.FormFigure = { animate, stop, solve, MUSCLE, setBody, body: () => BODY, probe, probeProps, probeWeights, warm, _Figure: Figure };
 })();

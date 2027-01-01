@@ -29,12 +29,17 @@ const HMAX = 150;
 function mergeHist(a, b) { const m = new Map(); for (const x of [...(a || []), ...(b || [])]) if (x && x.t && x.d && Array.isArray(x.ex)) m.set(x.t, x); return [...m.values()].sort((x, y) => x.t - y.t).slice(-HMAX); }
 function addHist(entry) { hist = mergeHist(hist, [entry]); store.save('hist'); }
 // Calories: MET × body weight (kg) × hours, using 2024 Adult Compendium values for a whole session (sets + rests).
-const MET_HEAVY = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'hip-thrust']);           // 02052 squats/deadlift: 5.0
-const MET_CORE = new Set(['plank', 'crunch', 'leg-raise', 'dead-bug', 'back-ext', 'glute-bridge']); // 02024 calisthenics light: 2.8
-const MET_CARDIO = new Set(['mountain-climber', 'jumping-jack', 'kb-swing']);                      // 02020 / 02040 vigorous: 7.5
+const MET_HEAVY = new Set(['squat', 'front-squat', 'deadlift', 'rdl', 'hip-thrust', 'kb-deadlift', 'kb-sumo-deadlift', 'kb-suitcase-deadlift', 'kb-goblet-squat', 'kb-front-squat', 'kb-good-morning']); // 02052 squats/deadlift: 5.0
+const MET_CORE = new Set(['plank', 'crunch', 'leg-raise', 'dead-bug', 'back-ext', 'glute-bridge', 'kb-situp', 'kb-dead-bug', 'kb-glute-bridge', 'kb-side-bend']); // 02024 calisthenics light: 2.8
+const MET_CARDIO = new Set(['mountain-climber', 'jumping-jack', 'kb-clean', 'kb-high-pull', 'kb-push-press', 'kb-clean-press', 'kb-thruster', 'kb-figure-8']); // 02020 / 02040 (kettlebell circuits) vigorous: 7.5
+const MET_SWING = new Set(['kb-swing', 'kb-swing-1arm', 'kb-american-swing', 'kb-snatch']);       // 02058 kettlebell swings: 9.8
 const MET_BWHARD = new Set(['pullup', 'chinup', 'dips']);
-const metOf = id => MET_HEAVY.has(id) ? 5 : MET_CARDIO.has(id) ? 7.5 : MET_CORE.has(id) ? 2.8 : MET_BWHARD.has(id) ? 3.5 : (BY[id] && BY[id].eq === 'Bodyweight') ? 3 : 3.5; // 02056 bodyweight 3.0, 02054 weights 3.5
+const metOf = id => MET_SWING.has(id) ? 9.8 : MET_HEAVY.has(id) ? 5 : MET_CARDIO.has(id) ? 7.5 : MET_CORE.has(id) ? 2.8 : MET_BWHARD.has(id) ? 3.5 : (BY[id] && BY[id].eq === 'Bodyweight') ? 3 : 3.5; // 02056 bodyweight 3.0, 02054 weights 3.5
 const kcalOf = (id, ms) => metOf(id) * (fuel.kg > 0 ? fuel.kg : 75) * ms / 3600000;
+// planned kcal for sets x reps (or timed sets): each rep takes the move's tempo; 60 s rest after each set (MET values cover the rests too)
+const SET_REST = 60;
+const itemKcal = (id, sets, reps, secs) => { const ex = BY[id]; if (!ex) return 0; const work = ex.note ? (secs || 30) : (reps || 10) * ex.tempo.reduce((a, b) => a + b, 0); return Math.max(1, Math.round(kcalOf(id, sets * (work + SET_REST) * 1000))); };
+const kcalTxt = k => `≈ ${k} kcal`;
 const weekKcal = () => { const a = dateOf('mon'), b = dateOf('sun'); return Math.round(Object.entries(log.kc || {}).reduce((t, [d, k]) => d >= a && d <= b ? t + k : t, 0)); };   // dates (YYYY-MM-DD) of completed sessions
 const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 const dateOf = d => { const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7) + DAYS.indexOf(d)); return ymd(t); };
@@ -153,13 +158,13 @@ function renderPlan() {
   const w = week[selDay], di = DAYS.indexOf(selDay);
   let body;
   if (w.rest) body = `<div class="rest"><h3>Rest day</h3><p class="muted">Recovery is when you get stronger. A walk or light stretching is fine.</p></div>`;
-  else if (!w.items.length) body = `<div class="empty"><p>Nothing planned for ${DAYN[di]} yet.</p>${DAYS.every(d => !week[d].items.length) ? '<button class="btn" data-act="starter">Load a starter week (3 days, full body)</button>' : ''}</div>`;
-  else body = (w.wk && KBW[w.wk] ? `<div class="notice kbw-note"><b>${esc(KBW[w.wk].name)}</b> · ${esc(KBW[w.wk].how)}</div>` : '') + `<ul class="items">${w.items.map((it, i) => {
+  else if (!w.items.length) body = `<div class="empty"><p>Nothing planned for ${DAYN[di]} yet.</p><button class="btn hot" data-act="workouts">Pick a ready-made workout</button>${DAYS.every(d => !week[d].items.length) ? '<button class="btn" data-act="starter">Load a starter week (3 days, full body)</button>' : ''}</div>`;
+  else body = (w.wk && KBW[w.wk] ? `<details class="notice kbw-note"><summary><b>${esc(KBW[w.wk].name)}</b><span>How to do it</span></summary><p>${esc(KBW[w.wk].how)}</p></details>` : '') + `<ul class="items">${w.items.map((it, i) => {
     const ex = BY[it.id]; if (!ex) return '';
     const timed = !!ex.note;
     return `<li class="item" data-i="${i}"><div class="stage"><canvas data-thumb="${esc(ex.id)}"></canvas></div>
       <div><button class="linklike" data-open="${esc(ex.id)}" style="all:unset;cursor:pointer"><h3>${esc(ex.name)}</h3></button>
-      <div class="m">${ex.primary.map(m => MNAME[m]).join(', ')}</div>
+      <div class="m">${ex.primary.map(m => MNAME[m]).join(', ')} · <b class="kc">${kcalTxt(itemKcal(ex.id, it.sets, it.reps, it.secs))}</b></div>
       <div class="steppers"><span class="step"><button data-st="sets" data-d="-1" aria-label="Fewer sets">−</button><output>${it.sets}</output><small>sets</small><button data-st="sets" data-d="1" aria-label="More sets">+</button></span>
       <span class="step"><button data-st="${timed ? 'secs' : 'reps'}" data-d="-1" aria-label="Less">−</button><output>${timed ? it.secs : it.reps}</output><small>${timed ? 'sec' : 'reps'}</small><button data-st="${timed ? 'secs' : 'reps'}" data-d="1" aria-label="More">+</button></span></div></div>
       <div class="row-act"><button class="icon" data-mv="-1" aria-label="Move up">${ICON.up}</button><button class="icon" data-mv="1" aria-label="Move down">${ICON.down}</button><button class="icon" data-rm aria-label="Remove">${ICON.x}</button></div></li>`;
@@ -167,7 +172,7 @@ function renderPlan() {
   const swap = w.alt && !w.rest ? `<button class="chip" data-act="swap" aria-label="${w.mode === 'home' ? 'Home' : 'Gym'} workout, switch to ${w.mode === 'home' ? 'gym' : 'home'}">${ICON.swap}${w.mode === 'home' ? 'Home' : 'Gym'}</button>` : '';
   $('#dayCard').innerHTML = `<div class="dayhead"><h2>${DAYN[di]}</h2>${swap}
     <button class="chip" data-act="rest" aria-pressed="${w.rest}">Rest day</button></div>
-    ${!w.rest && w.items.length ? `<div class="startbar"><button class="btn hot pstart" data-act="start">▶ Start workout</button>${liveWorkoutLink(selDay, 'btn pstart plive')}<small>${w.items.length} exercises · ${w.items.reduce((a, it) => a + it.sets, 0)} sets</small></div>` : ''}${body}
+    ${!w.rest && w.items.length ? `<div class="startbar"><button class="btn hot pstart" data-act="start">▶ Start workout</button>${liveWorkoutLink(selDay, 'btn pstart plive')}<small>${w.items.length} exercises · ${w.items.reduce((a, it) => a + it.sets, 0)} sets · ${kcalTxt(w.items.reduce((a, it) => a + itemKcal(it.id, it.sets, it.reps, it.secs), 0))}</small></div>` : ''}${body}
     ${!w.rest && w.items.length ? (isDone(selDay) ? `<div class="donebar on"><button class="btn donebtn" data-act="undone" aria-pressed="true"><span>✓</span> Session completed</button><small>Tap to undo</small></div>`
       : dateOf(selDay) > ymd(new Date()) ? `<div class="donebar"><button class="btn donebtn" disabled>Mark completed on ${DAYN[di]}</button></div>`
       : `<div class="donebar"><button class="btn hot donebtn" data-act="done"><span>✓</span> Mark session completed</button></div>`) : ''}
@@ -191,7 +196,7 @@ function renderVolume() {
   $('#volCard').innerHTML = `${dueIn == null || dueIn >= 7 ? `<button class="checkin" data-act="checkin"><b>Weekly check-in ${dueIn == null ? '' : 'due'}</b><span>${dueIn == null ? 'Log your weight and progress photos to track change.' : `Last one ${dueIn} days ago.`} Open →</span></button>` : ''}<h2>This week</h2><div class="prog"><b>${doneN}<small>/${planned.length}</small></b><span>sessions done${doneN && doneN === planned.length ? ' · full week ✓' : ''}</span></div>${weekKcal() ? `<p class="kcalw">🔥 <b>${weekKcal()}</b> kcal burned in workouts this week</p>` : ''}
     <div class="vbar" style="margin:6px 0 4px"><i style="width:${planned.length ? doneN / planned.length * 100 : 0}%"></i></div>
     <p class="muted small" style="margin:6px 0 16px">${log.done.length} session${log.done.length === 1 ? '' : 's'} completed in total${weeksIn > 1 ? ` · ${weeksIn} weeks in a row` : ''}.</p>
-    <h2>Weekly sets per muscle</h2><p class="muted small">${days} training day${days === 1 ? '' : 's'}. Aim for about 10–20 hard sets per muscle a week for growth (half credit for helper muscles). Marks show 10 and 20.</p>
+    <h2>Weekly sets per muscle</h2><p class="muted small">${days} training day${days === 1 ? '' : 's'}. Aim for about 10–20 hard sets per muscle a week for growth (half credit for secondary muscles). Marks show 10 and 20.</p>
     ${GROUPS.map(([g]) => { const v = sets[g]; return `<div class="vrow"><span>${g}</span><span class="vbar"><i style="width:${Math.min(100, v / 20 * 100)}%;${v < 10 ? 'opacity:.55' : ''}"></i></span><b>${+v.toFixed(1)}</b></div>`; }).join('')}
     <p class="muted small">Source: ${esc(SRC.schoen17)}</p>`;
   renderHist();
@@ -211,7 +216,7 @@ function renderHist() {
 }
 function exProgress(id) {
   const rows = hist.map(h => { const x = h.ex.find(e => e.id === id); return x && x.sets.length ? { d: h.d, src: h.src, sets: x.sets } : null; }).filter(Boolean).slice(-10);
-  if (!rows.length) return `<h3>Your progress</h3><p class="muted small">No sets saved yet. Do this exercise in a workout and your reps and form scores build up here.</p>`;
+  if (!rows.length) return '';   // nothing to show yet: keep the page clean
   const hold = rows.some(r => r.sets.some(st => st.h != null)), tot = r => r.sets.reduce((a, st) => a + (hold ? (st.h || 0) : (st.r || 0)), 0);
   const mx = Math.max(...rows.map(tot), 1), best = Math.max(...rows.flatMap(r => r.sets.map(st => hold ? (st.h || 0) : (st.r || 0))));
   const sc = rows.map(r => avgS(r.sets)).filter(v => v != null), first = rows[0], last = rows[rows.length - 1];
@@ -246,13 +251,28 @@ const KBW = {
     how: 'Explosive work first while you are fresh. Snatch, clean & press and get-up: reps on each side. Rest 60–90 s between sets, 2 min before the get-ups. Only do snatches once your swing and clean are solid.',
     items: [['kb-swing', 5, 15], ['kb-snatch', 5, 5], ['kb-clean-press', 4, 5], ['kb-push-press', 3, 6], ['kb-turkish-get-up', 3, 1]] },
 };
-function kbWorkoutsHtml() {
-  return `<section class="kbw" style="grid-column:1/-1"><h2>Full-body kettlebell workouts</h2><p class="muted small">Ready-made sessions. Put one on a day, then use ▶ Start workout or ● Live workout on the Plan page.</p>
-    ${Object.entries(KBW).map(([k, w]) => `<details class="kbw-card"><summary><div><b>${esc(w.name)}</b><small>${esc(w.level)} · about ${w.mins} min · ${esc(w.days)}</small></div><span class="kbw-n">${w.items.length} moves</span></summary>
-      <p class="small">${esc(w.how)}</p>
-      <ol class="kbw-list">${w.items.map(([id, st, r, sec]) => `<li><button class="linkish" data-open="${esc(id)}">${esc(BY[id] ? BY[id].name : id)}</button><span>${st} × ${r ? r + (r === 1 ? ' rep' : ' reps') : sec + ' s'}</span></li>`).join('')}</ol>
-      <div class="kbw-add"><select data-kbday="${k}" aria-label="Day for ${esc(w.name)}"><option value="all">Every day (Mon–Sun)</option>${DAYS.map((d, i) => `<option value="${d}" ${d === selDay ? 'selected' : ''}>${DAYN[i]}${week[d].items.length && !week[d].rest ? ' (replaces ' + week[d].items.length + ')' : ''}</option>`).join('')}</select><button class="btn hot" data-kbput="${k}">Put on this day</button></div></details>`).join('')}</section>`;
+function workoutKcal(k) { return KBW[k].items.reduce((a, [id, st, r, sec]) => a + itemKcal(id, st, r, sec), 0); }
+function openWorkouts() {
+  const kg = fuel.kg > 0 ? fuel.kg : 75;
+  $('#sheetIn').innerHTML = `<div class="sheet-top"><h2 id="sheetTitle">Ready-made workouts</h2><button class="icon" data-close aria-label="Close">${ICON.x}</button></div>
+  <div class="wk-wrap"><p class="muted small">Full-body kettlebell sessions. Open one to see the moves, then put it on a day (or every day). Calories are estimates for ${Math.round(kg)} kg, including rests.</p>
+  ${Object.entries(KBW).map(([k, w]) => `<details class="kbw-card"><summary><div><b>${esc(w.name)}</b><small>${esc(w.level)} · ${w.mins} min · ${kcalTxt(workoutKcal(k))}</small></div><span class="kbw-n">${w.items.length} moves</span></summary>
+    <p class="small muted">${esc(w.days)}</p><details class="how"><summary>How to do it</summary><p class="small">${esc(w.how)}</p></details>
+    <ol class="kbw-list">${w.items.map(([id, st, r, sec], n) => `<li><button class="linkish" data-wopen="${k}" data-n="${n}">${esc(BY[id] ? BY[id].name : id)}</button><span>${st} × ${r ? r + (r === 1 ? ' rep' : ' reps') : sec + ' s'}<small>${kcalTxt(itemKcal(id, st, r, sec))}</small></span></li>`).join('')}</ol>
+    <button class="btn wk-view" data-wopen="${k}" data-n="0">▶ Walk through the moves</button>
+    <div class="kbw-add"><select data-kbday="${k}" aria-label="Day for ${esc(w.name)}"><option value="all">Every day (Mon–Sun)</option>${DAYS.map((d, i) => `<option value="${d}" ${d === selDay ? 'selected' : ''}>${DAYN[i]}${week[d].items.length && !week[d].rest ? ' (replaces ' + week[d].items.length + ')' : ''}</option>`).join('')}</select><button class="btn hot" data-kbput="${k}">Put on this day</button></div></details>`).join('')}</div>`;
+  $('#sheet').classList.add('on'); $('#sheetIn').scrollTop = 0; document.body.style.overflow = 'hidden';
+  $('#sheetIn').onclick = ev => {
+    if (ev.target.closest('[data-close]')) return closeSheet();
+    const wo = ev.target.closest('[data-wopen]');
+    if (wo) { const k = wo.dataset.wopen, w = KBW[k]; openDetail(w.items[+wo.dataset.n][0], { from: w.name, list: w.items.map(([id, st, r, sec]) => [id, st, r || 0, sec || 0]), i: +wo.dataset.n, back: 'workouts' }); return; }
+    const kp = ev.target.closest('[data-kbput]');
+    if (kp) { const k = kp.dataset.kbput, w = KBW[k], v = $(`#sheetIn [data-kbday="${k}"]`).value, ds = v === 'all' ? DAYS : [v];
+      for (const d of ds) { week[d] = { rest: false, wk: k, items: w.items.map(([id, st, r, sec]) => newItem(id, st, r || 10, sec || 30)), ...(week[d].extra ? { extra: week[d].extra } : {}) }; store.save(d); }
+      selDay = v === 'all' ? todayKey : v; closeSheet(); go('plan'); }
+  };
 }
+
 function newItem(id, sets = 3, reps = 10, secs = 30) { return { k: 'i' + (uidN++), id, sets, reps, secs }; }
 $('#week').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; selDay = b.dataset.day; renderPlan(); });
 $('#dayCard').addEventListener('click', e => {
@@ -267,7 +287,8 @@ $('#dayCard').addEventListener('click', e => {
   else if (t.dataset.xadd) { (w.extra = w.extra || []).push({ k: 'x' + (uidN++), t: t.dataset.xadd, mins: 30 }); store.save(selDay); }
   else if (t.dataset.xm || t.dataset.xd || 'xrm' in t.dataset) { const j = +t.closest('[data-x]').dataset.x, x = w.extra[j]; if ('xrm' in t.dataset) w.extra.splice(j, 1); else if (t.dataset.xm) x.mins = +t.dataset.xm; else x.mins = Math.max(5, Math.min(300, x.mins + +t.dataset.xd)); store.save(selDay); }
   else if (t.dataset.act === 'starter') { for (const d in STARTER) { week[d].items = STARTER[d].map(([id, s, r, sec]) => newItem(id, s, r || 10, sec || 30)); store.save(d); } }
-  else if (t.dataset.open) { openDetail(t.dataset.open); return; }
+  else if (t.dataset.open) { openDetail(t.dataset.open, { from: DAYN[DAYS.indexOf(selDay)], list: w.items.filter(it => BY[it.id]).map(it => [it.id, it.sets, it.reps, it.secs]) }); return; }
+  else if (t.dataset.act === 'workouts') { openWorkouts(); return; }
   else if (t.dataset.st) { const it = w.items[i], k = t.dataset.st, step = k === 'secs' ? 5 : 1; it[k] = Math.max(k === 'secs' ? 5 : 1, Math.min(k === 'secs' ? 600 : 100, it[k] + step * +t.dataset.d)); store.save(selDay); }
   else if (t.dataset.mv) { const j = i + +t.dataset.mv; if (j < 0 || j >= w.items.length) return; [w.items[i], w.items[j]] = [w.items[j], w.items[i]]; store.save(selDay); }
   else if ('rm' in t.dataset) { w.items.splice(i, 1); store.save(selDay); }
@@ -303,20 +324,18 @@ function renderLib() {
     (!q || (e.name + ' ' + e.primary.concat(e.secondary).map(m => MNAME[m]).join(' ') + ' ' + e.eq).toLowerCase().includes(q)));
   $('#libCount').textContent = `${list.length} of ${LIB.length}`; $('#libFig').innerHTML = figSexHtml();
   const banner = adding ? `<div class="notice" style="grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="margin-right:auto">Adding to <b>${DAYN[DAYS.indexOf(adding)]}</b>. Tap + on as many as you like.</span><button class="btn" data-done>Done</button></div>` : '';
-  $('#lib').innerHTML = banner + (cat === 'Kettlebell' && !adding && !q ? kbWorkoutsHtml() : '') + list.map(e => `<div class="ex"><button style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:8px" data-open="${esc(e.id)}">
+  $('#lib').innerHTML = banner + list.map(e => `<div class="ex"><button style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:8px" data-open="${esc(e.id)}">
     <div class="stage"><canvas data-thumb="${esc(e.id)}"></canvas></div><h3>${esc(e.name)}</h3></button>
     <div class="m"><span>${esc(e.eq)} · ${e.primary.map(m => MNAME[m]).join(', ')}</span>${adding ? `<button class="icon" data-add="${esc(e.id)}" aria-label="Add ${esc(e.name)}" style="font-size:20px;font-weight:700">+</button>` : `<span class="badge ${e.check}">${e.check === 'full' ? 'Full check' : 'Guide'}</span>`}</div></div>`).join('');
   $$('#lib canvas[data-thumb]').forEach(c => thumb(c, BY[c.dataset.thumb]));
 }
+$('#wkBanner').addEventListener('click', () => openWorkouts());
+setTimeout(() => { if (window.FormFigure && FormFigure.warm) FormFigure.warm(LIB); }, 2500);   // work out weight fixes in idle time
 $('#q').addEventListener('input', renderLib); $('#eq').addEventListener('change', renderLib);
 $('#cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { cat = b.dataset.cat; renderLib(); } });
 $('#lib').addEventListener('click', e => {
   const a = e.target.closest('[data-add]'), o = e.target.closest('[data-open]');
   if (e.target.closest('[data-done]')) { selDay = adding; adding = null; go('plan'); return; }
-  const kp = e.target.closest('[data-kbput]');
-  if (kp) { const k = kp.dataset.kbput, w = KBW[k], v = $(`#lib [data-kbday="${k}"]`).value, ds = v === 'all' ? DAYS : [v];
-    for (const d of ds) { week[d] = { rest: false, wk: k, items: w.items.map(([id, st, r, sec]) => newItem(id, st, r || 10, sec || 30)), ...(week[d].extra ? { extra: week[d].extra } : {}) }; store.save(d); }
-    selDay = v === 'all' ? todayKey : v; go('plan'); return; }
   if (a) { addTo(adding, a.dataset.add); a.textContent = '✓'; return; }
   if (o) openDetail(o.dataset.open);
 });
@@ -371,34 +390,47 @@ function camCard(ex) {
     <p class="small muted">${esc(c.tip)} Good light, and nothing behind you the same colour as your clothes.</p>`;
 }
 
-function openDetail(id) {
+function openDetail(id, nav) {
+  ['#bigFig', '#bigFig3'].forEach(q => { const c = $(q); if (c) FormFigure.stop(c); });
   const ex = BY[id];
-  $('#sheetIn').innerHTML = `<div class="sheet-top"><h2 id="sheetTitle">${esc(ex.name)}</h2>${figSexHtml()}<button class="icon" data-close aria-label="Close">${ICON.x}</button></div>
+  if (nav && nav.list) { nav.i = nav.i != null ? nav.i : Math.max(0, nav.list.findIndex(x => x[0] === id)); }
+  const cur = nav && nav.list ? nav.list[nav.i] : null, nxt = cur ? nav.list[nav.i + 1] : null;
+  const ctx = cur ? `<div class="navctx"><span>${esc(nav.from)} · ${nav.i + 1} of ${nav.list.length}</span><b>${cur[1]} × ${ex.note ? (cur[3] || 30) + ' s' : (cur[2] || 10) + ' reps'} · ${kcalTxt(itemKcal(id, cur[1], cur[2], cur[3]))}</b></div>` : '';
+  const navBar = cur ? `<div class="sheet-nav"><button class="btn" data-nav="-1" ${nav.i === 0 && !nav.back ? 'disabled' : ''}>‹ ${nav.i === 0 && nav.back ? 'Workouts' : 'Back'}</button><button class="btn hot nextb" data-nav="1">${nxt ? `<small>Next ›</small><span>${esc(BY[nxt[0]] ? BY[nxt[0]].name : nxt[0])}</span>` : 'Finish ✓'}</button></div>` : '';
+  $('#sheetIn').innerHTML = `<div class="sheet-top"><h2 id="sheetTitle">${esc(ex.name)}</h2>${figSexHtml()}<button class="icon" data-close aria-label="Close">${ICON.x}</button></div>${ctx}
   <div class="det"><div><div class="views">
       <div><div class="vlabel">Side view</div><div class="stage"><canvas id="bigFig"></canvas></div></div>
       ${ex.view === 'side' ? '<div><div class="vlabel">3/4 view</div><div class="stage"><canvas id="bigFig3"></canvas></div></div>' : ''}</div>
     <p class="phase" id="phaseCap"><i></i><span>Watch the orange: brighter = working harder</span></p>
     <h3>Muscles worked</h3>
-    <div class="mlist">${ex.primary.map(m => `<div class="mi p"><b>${MNAME[m]}</b><span class="badge full">Main mover</span><p>${esc(MINFO[m] || '')}</p></div>`).join('')}${ex.secondary.map(m => `<div class="mi"><b>${MNAME[m]}</b><span class="badge guide">Helper</span><p>${esc(MINFO[m] || '')}</p></div>`).join('')}</div>
-    <p class="small muted">${esc(ex.cat)} · ${esc(ex.eq)} · <span class="badge ${ex.check}">${ex.check === 'full' ? 'Full check' : 'Guide'}</span></p>
+    <div class="mlist">${ex.primary.map(m => `<div class="mi p"><b>${MNAME[m]}</b><span class="badge full">Main mover</span><p>${esc(MINFO[m] || '')}</p></div>`).join('')}</div>
+    ${ex.secondary.length ? `<p class="msec"><span class="badge guide">Secondary</span>${ex.secondary.map(m => `<b>${MNAME[m]}</b>`).join('<i>·</i>')}</p>` : ''}
     ${ex.reels.length ? `<h3>Watch the study</h3><div class="reels scroll">${ex.reels.map(r => `<video src="reels/${esc(r)}.mp4" poster="reels/${esc(r)}.jpg" controls playsinline preload="none"></video>`).join('')}</div>` : ''}
   </div><div>
     <h3 style="margin-top:0">How to do it</h3><ul>${ex.cues.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
     <h3>Common mistakes</h3><ul class="bad">${ex.mistakes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
-    <h3>Where to put your phone</h3>${camCard(ex)}
+    <details class="camd"><summary>Filming for a form check: where to put your phone</summary>${camCard(ex)}</details>
     <div class="actions"><select id="addDay" aria-label="Day" style="width:auto">${DAYS.map((d, i) => `<option value="${d}" ${d === (adding || selDay) ? 'selected' : ''}>${DAYN[i]}</option>`).join('')}</select>
       <button class="btn" data-addday>Add to day</button>
       ${ex.check === 'full' ? `<button class="btn hot" data-checkit>Check my form</button>` : ''}${liveLink(ex.id)}</div>
       <div class="exprog">${exProgress(ex.id)}</div>
     <details class="src"><summary>Sources</summary><ul>${ex.src.map(s => `<li>${esc(SRC[s])}</li>`).join('')}</ul></details>
-  </div></div>`;
+  </div></div>${navBar}`;
   $('#sheet').classList.add('on'); $('#sheetIn').scrollTop = 0; document.body.style.overflow = 'hidden';
-  const cap = $('#phaseCap span'), PH = { lift: ['Lifting', 'main movers shortening, working hardest'], lower: ['Lowering', 'same muscles lengthening, keep it slow and controlled'], hold: ['Hold', 'pause and keep tension'], reset: ['Reset', 'brace for the next rep'] };
-  const onPhase = d => { if (cap && PH[d]) cap.innerHTML = `<b>${PH[d][0]}</b> · ${PH[d][1]}`; };
-  FormFigure.animate($('#bigFig'), ex, { slow: 1.6, labels: true, onPhase });
-  if ($('#bigFig3')) FormFigure.animate($('#bigFig3'), ex, { slow: 1.6, view3d: true });
+  // calm commentary: only the two main phases, each shown for at least 1.8 s, fading between them
+  const cap = $('#phaseCap span'), PH = { lift: ['Lifting', 'muscles shortening, working hardest'], lower: ['Lowering', 'lengthening, slow and controlled'] };
+  let shown = null, since = 0;
+  const onPhase = d => { if (!cap || !PH[d] || d === shown) return; const now = performance.now(); if (shown && now - since < 1800) return;
+    shown = d; since = now; cap.style.opacity = 0; setTimeout(() => { cap.innerHTML = `<b>${PH[d][0]}</b> · ${PH[d][1]}`; cap.style.opacity = 1; }, 180); };
+  FormFigure.animate($('#bigFig'), ex, { slow: 1.9, labels: true, onPhase });
+  if ($('#bigFig3')) FormFigure.animate($('#bigFig3'), ex, { slow: 1.9, view3d: true });
   $('#sheetIn').onclick = ev => {
     if (ev.target.closest('[data-close]')) closeSheet();
+    const nb = ev.target.closest('[data-nav]');
+    if (nb && nav) { const j = nav.i + +nb.dataset.nav;
+      if (j < 0) { if (nav.back === 'workouts') openWorkouts(); return; }
+      if (j >= nav.list.length) { closeSheet(); return; }
+      openDetail(nav.list[j][0], { ...nav, i: j }); return; }
     if (ev.target.closest('[data-addday]')) { const d = $('#addDay').value; addTo(d, id); ev.target.closest('[data-addday]').textContent = 'Added ✓'; }
     if (ev.target.closest('[data-checkit]')) { checkEx = id; closeSheet(); go('check'); }
   };

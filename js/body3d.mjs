@@ -71,9 +71,9 @@ const makeProf = (F = 0) => ({
   shin: t => { const k = 1 - .08 * F; return [lerp(.05, .034, t) * k, lerp(.052, .036, t) * k, .004 * bump(t, .2), .026 * k * bump(t, .28, .3)]; },
   upper: t => { const k = 1 - .16 * F; return [(lerp(.05, .038, t) + .004 * bump(t, .5)) * k, lerp(.052, .04, t) * k, .012 * k * bump(t, .58), .014 * k * bump(t, .4)]; },
   fore: t => { const k = 1 - .14 * F; return [(lerp(.04, .026, t) + .006 * bump(t, .22, .3)) * k, lerp(.042, .03, t) * k, 0, .004 * k * bump(t, .25)]; },
-  neck: t => [.045 - .006 * F, .05 - .008 * F, 0, 0],
+  neck: t => { const fl = 1 + 1.1 * Math.max(0, .45 - t) ** 2 / .2025 * .55; return [(.045 - .006 * F) * fl, (.05 - .008 * F) * (1 + (fl - 1) * 1.6), 0, .006 * Math.max(0, .5 - t)]; },
   // torso from the hip centre (t=0) to the shoulder centre (t=1): depth (x) and width (z, to each side)
-  torso: t => { const close = t < -.02 ? Math.sqrt(Math.max(0, 1 - ((t + .02) / .2) ** 2)) : t > 1 ? Math.sqrt(Math.max(0, 1 - ((t - 1) / .11) ** 2)) * .75 + .25 * (t < 1.11) : 1;
+  torso: t => { const close = t < -.02 ? Math.sqrt(Math.max(0, 1 - ((t + .02) / .2) ** 2)) : t > .98 ? Math.sqrt(Math.max(0, 1 - ((t - .98) / .085) ** 2)) : 1;   /* closed dome at both ends: no opening round the neck */
     const tt = Math.max(0, t);
     return [(lerp(.1 - .004 * F, .095 - .012 * F, tt) - .012 * bump(t, .42, .2) + (.012 - .004 * F) * bump(t, .82, .22)) * close,
       (lerp(.16 + .016 * F, .19 - .026 * F, tt) - (.028 + .01 * F) * bump(t, .42, .22) + (.02 - .008 * F) * bump(t, .9, .15)) * close,
@@ -160,7 +160,7 @@ function buildBody(F = 0) {
     const heel = new Mesh(new SphereGeometry(.04, 14, 10), mat); heel.position.set(.036, -.005, 0); foot.add(heel);
     g.add(foot); M['foot' + s] = foot;
   }
-  part('torso', section(PROF.torso, 70, 72, 0, Math.PI * 2, -.22, 1.1, 0, maskFn('torso'), reliefFn('torso', 1, F)), glowSkin(skin)); part('neck', section(PROF.neck, 8, 20, 0, Math.PI * 2, 0, 1, 0, maskFn('neck')), glowSkin(skin));
+  part('torso', section(PROF.torso, 72, 72, 0, Math.PI * 2, -.22, 1.065, 0, maskFn('torso'), reliefFn('torso', 1, F)), glowSkin(skin)); part('neck', section(PROF.neck, 14, 24, 0, Math.PI * 2, -.15, 1, 0, maskFn('neck')), glowSkin(skin));
   const head = new Group(); const skull = new Mesh(new SphereGeometry(1, 32, 24), skin); skull.scale.set(.1 - .005 * F, .118 - .005 * F, .09 - .004 * F); head.add(skull);
   const jaw = new Mesh(new SphereGeometry(1, 24, 16), skin); jaw.scale.set(.075 - .012 * F, .06 - .01 * F, .066 - .012 * F); jaw.position.set(.03, -.065 + .008 * F, 0); head.add(jaw);
   const nose = new Mesh(new SphereGeometry(1, 12, 8), skin); nose.scale.set(.018, .026, .014); nose.position.set(.098, -.012, 0); head.add(nose);
@@ -206,7 +206,7 @@ function staticProps(ex) {
         const foot = new Mesh(new BoxGeometry(.7, .04, .07), steel); foot.position.set(px, .02, z);
         for (const m of [post, arm, foot]) { m.userData.fixed = true; g.add(m); } } }
     if (p.t === 'thighpad') { const c = cyl(.05, .4, pad); c.rotation.x = Math.PI / 2; c.position.set(p.x, p.y, 0); g.add(c); }
-    if (p.t === 'preacher') { const m = new Mesh(new BoxGeometry(.3, .06, .4), pad); m.position.set(p.x - .05, p.y - .115, 0); m.rotation.z = .78; g.add(m); }
+    if (p.t === 'preacher') { const m = new Mesh(new BoxGeometry(.3, .06, .4), pad); m.position.set(p.x - .035, p.y - .13, 0); m.rotation.z = .78; g.add(m); }
     if (p.t === 'hyper') { const m = new Mesh(new BoxGeometry(.13, .1, .36), pad); m.position.set(p.x - .002, p.y - .2, 0); m.rotation.z = .75; m.userData.fixed = true; g.add(m); const l = box(p.x + .005, p.x + .045, 0, p.y - .24, .03, steel); l.userData.fixed = true; g.add(l); /* just below the hip bones, along the front of the thighs */
       if (p.ankle) {   /* ankle roller on the back of the lower calves, footplate under the balls of the feet, frame on the floor */
         const [ax, ay] = p.ankle, r = cyl(.045, .4, pad); r.rotation.x = Math.PI / 2; r.position.set(ax - .05, ay + .07, 0); g.add(r);
@@ -309,7 +309,7 @@ function buildDyn(ex) {
       for (const z of [-.58, .58]) { const pl = cyl(p.r, .05, iron, 40); pl.rotation.x = Math.PI / 2; pl.position.z = z; g.add(pl); const pl2 = cyl(p.r * .78, .07, ironLite, 32); pl2.rotation.x = Math.PI / 2; pl2.position.z = z + Math.sign(z) * .04; g.add(pl2); const col = cyl(.03, .04, chrome); col.rotation.x = Math.PI / 2; col.position.z = z - Math.sign(z) * .05; g.add(col); }
       d.objs.push(g); }
     if (p.t === 'db') for (let k = 0; k < 2; k++) { const g = new Group(), handle = cyl(.014, .15, chrome), h1 = cyl(.05, .06, iron, 6), h2 = cyl(.05, .06, iron, 6);
-      if (p.up) { h1.position.y = .085; h2.position.y = -.085; } else { handle.rotation.x = h1.rotation.x = h2.rotation.x = Math.PI / 2; h1.position.z = .085; h2.position.z = -.085; }
+      h1.position.y = .085; h2.position.y = -.085;   /* built along y; turned square to the forearm each frame */
       g.add(handle, h1, h2); d.objs.push(g); }
     if (p.t === 'kb') { const g = new Group(), bell = new Mesh(new SphereGeometry(.085, 28, 20), iron); bell.scale.set(1, .95, 1); const base = cyl(.05, .012, iron), ring = new Mesh(new TorusGeometry(.045, .011, 10, 28), iron);
       g.add(bell, base, ring); g.userData = { bell, base, ring }; d.objs.push(g); }
@@ -324,13 +324,13 @@ function buildDyn(ex) {
 function props(ex, J, kb, fitPoses, sex) {
   let c = propCache.get(ex.id); if (!c) { c = { st: staticProps(ex), dyn: buildDyn(ex), fit: {} }; c.st.traverse(o => { if (o.isMesh) o.userData.base = o.position.clone(); }); propCache.set(ex.id, c); }
   const k = sex === 'f' ? 'f' : 'm';
-  if (!c.fit[k] && fitPoses && fitPoses.length) c.fit[k] = fitProps(c.st, fitPoses);
+  const tag = fitPoses && fitPoses.tag || k; if ((!c.fit[k] || c.fitTag?.[k] !== tag) && fitPoses && fitPoses.length) { c.fit[k] = fitProps(c.st, fitPoses); (c.fitTag = c.fitTag || {})[k] = tag; c.fitFor = null; }
   if (c.fitFor !== k) { const off = c.fit[k]; c.st.traverse(o => { if (!o.isMesh) return; o.position.copy(o.userData.base).add(off && off.get(o) || V()); if (o.userData.baseScale) o.scale.copy(o.userData.baseScale); const f = off && off.scales && off.scales.get(o); if (f) o.scale[f[0]] *= f[1]; }); c.fitFor = c.fit[k] ? k : null; }
   if (propRoot.userData.id !== ex.id) { propRoot.clear(); propRoot.add(c.st); for (const d of c.dyn) for (const o of d.objs) propRoot.add(o); propRoot.userData.id = ex.id; }
   const mid = (a, b) => P3(a).lerp(P3(b), .5); let kbi = 0;
   for (const { p, objs } of c.dyn) {
     if (p.t === 'bar') { const m = mid(J.hand, J.hand2); m.z = 0; objs[0].position.copy(m); }
-    if (p.t === 'db') ['hand', 'hand2'].forEach((h, k) => objs[k].position.copy(P3(J[h])));
+    if (p.t === 'db') ['hand', 'hand2'].forEach((h, k) => { objs[k].position.copy(P3(J[h])); objs[k].quaternion.setFromUnitVectors(V(0, 1, 0), dbAxis(p, J, h, ex.view === 'front')); });
     if (p.t === 'kb') { const k = kb.filter(q => q.p === p)[0] || kb[kbi]; kbi++; if (!k) continue; const { bell, base, ring } = objs[0].userData, cc = P3(k.c), hd = P3(k.h);
       bell.position.copy(cc); base.position.copy(cc).add(V(0, -.08, 0)); base.visible = !p.bu; ring.position.copy(hd).lerp(cc, .42); const dd = cc.clone().sub(hd); ring.rotation.set(0, 0, Math.atan2(dd.y, dd.x) + Math.PI / 2); }
     if (p.t === 'handle') ['hand', 'hand2'].forEach((h, k) => objs[k].position.copy(P3(J[h])));
@@ -339,6 +339,126 @@ function props(ex, J, kb, fitPoses, sex) {
     if (p.t === 'cable' && p.from_) { const a = V(p.from_[0], p.from_[1], 0), hs = p.handle === 'bar' ? ['hand'] : ['hand', 'hand2'];
       hs.forEach((h, k) => { const b = P3(J[h]); if (p.handle === 'bar') b.z = 0; place(objs[k], a, b, V(1, 0, 0)); if (p.handle === 'bar') objs[hs.length].position.copy(b); }); }
   }
+}
+
+// a dumbbell sits across the hand: its bar is square to the forearm. Overhand / underhand grips in a side view point it
+// sideways (z); a neutral grip (p.up) or a front view turns it to point forward/back, still square to the forearm.
+function dbAxis(p, J, h, front) {
+  const hd = P3(J[h]), el = P3(J[h === 'hand' ? 'elbow' : 'elbow2']), fa = hd.clone().sub(el).normalize();
+  if (!p.up && !front) return V(0, 0, 1);
+  const t = V(1, 0, 0).addScaledVector(fa, -fa.x); if (t.lengthSq() < 1e-4) t.set(0, 1, 0).addScaledVector(fa, -fa.y); return t.normalize();
+}
+// ---------- weights vs body: a bar, dumbbell or kettlebell must never sit inside the body
+// shapes: bar shaft = line along z (radius .022 with clearance), dumbbell = capsule between its heads, kettlebell = sphere.
+// The hands that hold it (and, for a racked bell, the forearm it rests on) may touch it.
+const GRIP = new Set(['hand', 'hand2', 'wrist', 'wrist2']), _q2 = V();
+function weightShapes(ex, J, kb, front) {
+  const out = [], c = propCache.get(ex.id); if (!c) return out; let kbi = 0;
+  for (const { p, objs } of c.dyn) {
+    if (p.t === 'bar') { const m = P3(J.hand).lerp(P3(J.hand2), .5), f = front ? V(front[0], front[1], 0).normalize() : V(1, 0, 0);
+      // the bar belongs on the side of the body it is held on: in front (deadlift, row, curl, bench) or behind (back squat)
+      const side = V(m.x, m.y, 0).sub(P3(J.chest).setZ(0)).dot(f) < -.02 ? -1 : 1;
+      out.push({ kind: 'line', c: V(m.x, m.y, 0), r: .024, u: f.multiplyScalar(side), hands: ['hand', 'hand2'], skip: GRIP }); }
+    if (p.t === 'db') ['hand', 'hand2'].forEach(h => { const hc = P3(J[h]), ax = dbAxis(p, J, h, ex.view === 'front').multiplyScalar(.085), skip = new Set([h, h === 'hand' ? 'wrist' : 'wrist2']);
+      for (const sg of [1, -1]) out.push({ kind: 'sphere', c: hc.clone().addScaledVector(ax, sg), r: .05, hands: [h], skip, pair: h }); });   /* two heads; the thin handle sits in the hand */
+    if (p.t === 'kb') { const k = kb.filter(q => q.p === p)[0] || kb[kbi]; kbi++; if (!k) continue; const at = p.at || 'hand';
+      const hands = p.one ? [at] : ['hand', 'hand2'], skip = new Set(GRIP); if (p.one) { skip.add(at === 'hand' ? 'fore' : 'fore2'); }
+      if (p.horns || !p.one) { skip.add('fore'); skip.add('fore2'); }
+      out.push({ kind: 'sphere', c: P3(k.c), r: .083, hands, skip, floor: !!p.floor }); }
+  }
+  return out;
+}
+// how far each body point is inside a shape (>0 = inside), and the direction that pushes the shape out
+function insideOf(sh, v) {
+  let d, dir;
+  if (sh.kind === 'line') { const dx = sh.c.x - v.x, dy = sh.c.y - v.y, l = Math.hypot(dx, dy) || 1e-6; d = sh.r - l; dir = V(dx / l, dy / l, 0); }
+  else if (sh.kind === 'sphere') { const w = sh.c.clone().sub(v), l = w.length() || 1e-6; d = sh.r - l; dir = w.multiplyScalar(1 / l); }
+  else { const ab = sh.b.clone().sub(sh.a), t = Math.max(0, Math.min(1, v.clone().sub(sh.a).dot(ab) / ab.lengthSq())), q = sh.a.clone().addScaledVector(ab, t), w = q.sub(v), l = w.length() || 1e-6; d = sh.r - l; dir = w.multiplyScalar(1 / l); }
+  return [d, dir];
+}
+function weightHits(M, shapes, step = 2) {
+  const hits = shapes.map(() => ({ depth: 0, push: V(), n: 0, part: '' }));
+  if (!shapes.length) return hits;
+  body.updateMatrixWorld(true);
+  for (const [k, m] of Object.entries(M)) {
+    if (!m || !m.isObject3D) continue;
+    m.traverse(o => {
+      if (!o.isMesh) return; const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i += step) {
+        _v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        const dHand = k === 'fore' ? M.hand.getWorldPosition(_q2).distanceTo(_v) : k === 'fore2' ? M.hand2.getWorldPosition(_q2).distanceTo(_v) : 9;
+        shapes.forEach((sh, si) => { if (sh.skip.has(k) || dHand < (sh.kind === 'line' ? .14 : .11)) return; const [d, dir] = insideOf(sh, _v); if (d <= 0) return;
+          const h = hits[si]; h.n++; h.push.addScaledVector(dir, d); if (d > h.depth) { h.depth = d; h.part = k; } });
+      }
+    });
+  }
+  return hits;
+}
+// the shift for each hand that moves the weights clear of the body (a few rounds, smallest move)
+function weightFix(spec) {
+  if (!init()) return null;
+  useBody(spec.sex); props(spec.ex, spec.J, spec.kb || []);
+  const M = pose(spec.J, spec.front), total = {};
+  let shapes = weightShapes(spec.ex, spec.J, spec.kb || [], spec.front);
+  // a bar slides straight out along its side until nothing of the body is in its way (exact sweep, every point)
+  for (const sh of shapes) if (sh.kind === 'line') {
+    let need = 0; body.updateMatrixWorld(true);
+    for (const [k, m] of Object.entries(M)) {
+      if (!m || !m.isObject3D || sh.skip.has(k)) continue;
+      m.traverse(o => { if (!o.isMesh) return; const pos = o.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) { _v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+          if ((k === 'fore' && M.hand.getWorldPosition(_q2).distanceTo(_v) < .14) || (k === 'fore2' && M.hand2.getWorldPosition(_q2).distanceTo(_v) < .14)) continue;
+          const wx = _v.x - sh.c.x, wy = _v.y - sh.c.y, along = wx * sh.u.x + wy * sh.u.y, perp2 = wx * wx + wy * wy - along * along;
+          if (perp2 < sh.r * sh.r && along > -sh.r) need = Math.max(need, along + Math.sqrt(sh.r * sh.r - perp2)); } });
+    }
+    if (need > .002) { const mv = sh.u.clone().multiplyScalar(Math.min(.22, need + .012)); sh.c.add(mv); for (const hn of sh.hands) total[hn] = (total[hn] || V()).add(mv); }
+    sh.done = true;
+  }
+  // bells and dumbbell heads: try 26 directions, work out exactly how far each must move to be fully clear, take the shortest
+  const DIRS = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) DIRS.push(V(x, y, z).normalize());
+  const groups = new Map(); shapes.forEach(sh => { if (sh.kind !== 'sphere') return; const g = sh.pair || sh; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(sh); });
+  if (groups.size) {
+    const pts = []; body.updateMatrixWorld(true);
+    for (const [k, m] of Object.entries(M)) { if (!m || !m.isObject3D) continue;
+      m.traverse(o => { if (!o.isMesh) return; const pos = o.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) { const v = V().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+          if ((k === 'fore' && M.hand.getWorldPosition(_q2).distanceTo(v) < .11) || (k === 'fore2' && M.hand2.getWorldPosition(_q2).distanceTo(v) < .11)) continue; pts.push([k, v]); } }); }
+    for (const [, shs] of groups) {
+      const sweep = u => { let need = 0; for (const sh of shs) for (const [k, v] of pts) { if (sh.skip.has(k)) continue;
+          const w = v.clone().sub(sh.c), along = w.dot(u), perp2 = w.lengthSq() - along * along; if (perp2 < sh.r * sh.r && along > -sh.r) need = Math.max(need, along + Math.sqrt(sh.r * sh.r - perp2)); } return need; };
+      const inside = shs.some(sh => pts.some(([k, v]) => !sh.skip.has(k) && v.distanceTo(sh.c) < sh.r - .004)); if (!inside) { shs.forEach(sh => sh.done = true); continue; }
+      let best = null;
+      for (const u of DIRS) { if (shs[0].floor && u.y < -.1) continue; const d = sweep(u); if (!best || d < best[1]) best = [u, d]; }
+      if (best && best[1] < .3) { const mv = best[0].clone().multiplyScalar(best[1] + .004); shs.forEach(sh => { sh.c.add(mv); sh.done = true; }); for (const hn of shs[0].hands) total[hn] = (total[hn] || V()).add(mv); }
+    }
+  }
+  if (!shapes.length) return total;
+  for (let round = 0; round < 9; round++) {
+    const hits = weightHits(M, shapes, round < 2 ? 2 : 1);   /* coarse first, then every point */ let moved = false;
+    // dumbbell heads belong together: give both heads of a dumbbell the deeper head's push
+    shapes.forEach((sh, si) => { if (!sh.pair) return; const mate = shapes.findIndex((o, oi) => oi !== si && o.pair === sh.pair); if (mate > si && hits[mate].depth > hits[si].depth) hits[si] = hits[mate]; else if (mate > si) hits[mate] = hits[si]; });
+    const done = new Set();
+    hits.forEach((h, si) => { if (h.depth < .004) return; const sh = shapes[si]; if (sh.done) return;
+      if (sh.pair) { if (done.has(sh.pair)) { sh.c.add(sh._mv || V()); return; } done.add(sh.pair); }
+      const dir = h.push.lengthSq() > 1e-10 ? h.push.clone().normalize() : V(1, 0, 0);
+      if (sh.kind === 'line') dir.z = 0;   // a bar only moves forward / back / up / down
+      const mv = dir.multiplyScalar(Math.min(.12, h.depth + .006));
+      if (sh.kind === 'line') sh.c.add(mv); else if (sh.kind === 'sphere') sh.c.add(mv); else { sh.a.add(mv); sh.b.add(mv); }
+      if (sh.pair) shapes.forEach(o => { if (o !== sh && o.pair === sh.pair) { o.c.add(mv); } });
+      for (const hn of sh.hands) total[hn] = (total[hn] || V()).add(mv);
+      moved = true; });
+    if (!moved) break;
+  }
+  const out = {}; for (const [k, v] of Object.entries(total)) out[k] = [+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)];
+  return out;
+}
+// test helper: deepest a body part sits inside any weight, in metres
+function probeWeights(spec) {
+  if (!init()) return null;
+  useBody(spec.sex); props(spec.ex, spec.J, spec.kb || []);
+  const M = pose(spec.J, spec.front), hits = weightHits(M, weightShapes(spec.ex, spec.J, spec.kb || [], spec.front), 1), out = {};
+  hits.forEach(h => { if (h.depth > 0 && !(out[h.part] >= h.depth)) out[h.part] = +h.depth.toFixed(3); });
+  return out;
 }
 
 // ---------- fit the fixed equipment to this body: push each pad out of the body (the skeleton is thin, the body isn't)
@@ -480,5 +600,5 @@ function probeProps(spec) {
   for (const [k, d] of Object.entries(r.parts)) out[k] = +d.toFixed(3);
   return out;
 }
-window.Body3D = { ok: () => init(), draw, probe, probeProps };
+window.Body3D = { ok: () => init(), draw, probe, probeProps, probeWeights, weightFix };
 window.dispatchEvent(new Event('body3d-ready'));
