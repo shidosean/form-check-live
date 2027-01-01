@@ -94,4 +94,4 @@ r = run('pushdown', armReps([{ dr: 0 }, { dr: 35 }], (d, ph) => ({ shin: 2, thig
 assert(r.sum.reps === 2 && r.sum.list[1].faults.includes('Elbows moving'), `pushdown: ${JSON.stringify(r.sum.list)}`);
 // every exercise has the fields the page needs
 for (const [id, e] of Object.entries(E.EX)) { if (!(e.name && e.cam && e.needs && e.muscles && (e.hold || (e.active && e.rest)))) assert(false, `exercise ${id} complete`); }
-assert(Object.keys(E.EX).length === 71, `71 exercises in the live coach (${Object.keys(E.EX).length})`);
+assert(Object.keys(E.EX).length === 78, `78 exercises in the live coach (${Object.keys(E.EX).length})`);

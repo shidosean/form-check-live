@@ -113,6 +113,10 @@
     'kb-racked-lunge': { ...EX.lunge, name: 'Racked kettlebell reverse lunge' },
     'kb-row': { ...EX['bent-row'], name: 'One-arm kettlebell row' }, 'kb-gorilla-row': { ...EX['bent-row'], name: 'Kettlebell gorilla row' },
     'kb-curl': { ...EX.curl, name: 'Kettlebell horn curl' }, 'kb-oh-ext': { ...EX['oh-ext'], name: 'Kettlebell overhead triceps extension' },
+    'kb-calf-raise': { ...EX['calf-raise'], name: 'Kettlebell calf raise' }, 'kb-glute-bridge': { ...EX['glute-bridge'], name: 'Kettlebell glute bridge' },
+    'kb-goblet-reverse-lunge': { ...EX.lunge, name: 'Goblet reverse lunge' }, 'kb-half-kneeling-press': { ...EX.ohp, name: 'Half-kneeling kettlebell press', muscles: ['delts', 'triceps'], help: ['abs', 'obliques', 'glutes'] },
+    'kb-situp': { ...EX.crunch, name: 'Kettlebell sit-up', muscles: ['abs'], help: ['hipflexors', 'obliques'] }, 'kb-good-morning': { ...EX.rdl, name: 'Kettlebell good morning', muscles: ['hams', 'glutes'], help: ['lowerback', 'upperback'] },
+    'kb-dead-bug': { ...EX['dead-bug'], name: 'Kettlebell dead bug' },
   });
   for (const id of ['squat', 'bw-squat', 'goblet-squat', 'front-squat', 'lunge', 'split-squat', 'rdl', 'deadlift', 'ohp', 'curl', 'hammer-curl']) EX[id].cam = EX[id].cam || 'side';
   for (const id of ['pushup', 'plank']) EX[id].cam = 'floor';

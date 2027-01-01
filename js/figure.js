@@ -103,6 +103,9 @@
 
   // left/right widths for the 3/4 view: hand grip (half width), feet, knees
   const Z3 = {
+    'kb-pullover': { hand: .05, elOut: .06, ank: .14 }, 'kb-glute-bridge': { hand: .06, ank: .14 }, 'kb-calf-raise': { hand: .24, ank: .12 }, 'kb-goblet-reverse-lunge': { hand: .05, ank: .11, elOut: .06 },
+    'kb-half-kneeling-press': { hand: .16, ank: .11, elOut: .05 }, 'kb-situp': { hand: .05, elOut: .06, ank: .14 }, 'kb-dead-bug': { hand: .05, ank: .12 }, 'kb-waiter-walk': { hand: .17, ank: .1 },
+    'kb-rack-carry': { hand: .15, ank: .1 }, 'kb-good-morning': { hand: .05, elOut: .06, ank: .14 }, 'kb-around-the-world': { hand: .22, ank: .12 }, 'kb-figure-8': { hand: .05, ank: .24, knee: .25 },
     squat: { hand: .42, ank: .2, knee: .22 }, 'bw-squat': { hand: .16, ank: .2, knee: .22 }, 'goblet-squat': { hand: .05, ank: .2, knee: .22, elOut: .06 }, 'front-squat': { hand: .22, ank: .18, knee: .2, elOut: .06 },
     lunge: { ank: .11 }, 'split-squat': { ank: .11 }, 'step-up': { ank: .12 }, rdl: { hand: .24 }, deadlift: { hand: .25, ank: .13 }, 'hip-thrust': { hand: .3, ank: .16 }, 'glute-bridge': { hand: .24, ank: .14 },
     'leg-press': { hand: .24, ank: .16 }, pushup: { hand: .26, ank: .08, elOut: .06 }, 'bench-press': { hand: .38, ank: .25, elOut: .08 }, 'incline-press': { hand: .3, ank: .25, elOut: .08 }, 'db-bench': { hand: .3, ank: .25, elOut: .08 },
@@ -156,15 +159,52 @@
     return J;
   }
   // front-view moves (jumping jack, lateral raise): build 3D joints from leg spread and arm raise
+  // front view. Simple moves: abd (arms out, degrees) and spread (legs out, degrees).
+  // Side-to-side moves add: stance (feet half-width, m), shift (hips toward side 1, m), drop (hips lower, m),
+  // tilt (side bend toward side 1, degrees), hold: 'goblet' (bell at the chest, both hands) or 'suitcase' (bell hanging in hand 1),
+  // reach2 (other hand: 'hip' on the hip, or 'head' behind the head)
   function jointsFront(k) {
-    const legLen = L.thigh + L.shin, sp = rad(k.spread || 0), hipY = .08 + legLen * Math.cos(sp), ab = rad(k.abd || 0), J = {};
-    for (const [s, sg] of [['', 1], ['2', -1]]) {
-      const hip = [0, hipY, .1 * sg], an = [0, .08, sg * (.1 + legLen * Math.sin(sp))];
-      J['hip' + s] = hip; J['ankle' + s] = an; J['knee' + s] = hip.map((v, i) => (v + an[i]) / 2 + (i === 0 ? .01 : 0)); J['toe' + s] = [an[0] + L.foot, an[1] - .02, an[2]];
-      const sh = [0, hipY + L.trunk - .02, .19 * sg], arm = L.upper + L.fore, hd = [0.02, sh[1] - Math.cos(ab) * arm, sh[2] + sg * Math.sin(ab) * arm];
-      J['sh' + s] = sh; J['hand' + s] = hd; J['elbow' + s] = sh.map((v, i) => v + (hd[i] - v) * L.upper / arm);
+    const legLen = L.thigh + L.shin, J = {};
+    if (k.stance == null && !k.tilt && !k.hold) {   // the original simple form
+      const sp = rad(k.spread || 0), hipY = .08 + legLen * Math.cos(sp), ab = rad(k.abd || 0);
+      for (const [s, sg] of [['', 1], ['2', -1]]) {
+        const hip = [0, hipY, .1 * sg], an = [0, .08, sg * (.1 + legLen * Math.sin(sp))];
+        J['hip' + s] = hip; J['ankle' + s] = an; J['knee' + s] = hip.map((v, i) => (v + an[i]) / 2 + (i === 0 ? .01 : 0)); J['toe' + s] = [an[0] + L.foot, an[1] - .02, an[2]];
+        const sh = [0, hipY + L.trunk - .02, .19 * sg], arm = L.upper + L.fore, hd = [0.02, sh[1] - Math.cos(ab) * arm, sh[2] + sg * Math.sin(ab) * arm];
+        J['sh' + s] = sh; J['hand' + s] = hd; J['elbow' + s] = sh.map((v, i) => v + (hd[i] - v) * L.upper / arm);
+      }
+      J.pelvis = [0, hipY, 0]; J.chest = [0, hipY + L.trunk, 0]; J.neck = [0, hipY + L.trunk + L.neck, 0]; J.head = [0, hipY + L.trunk + L.neck + L.head, 0];
+      return J;
     }
-    J.pelvis = [0, hipY, 0]; J.chest = [0, hipY + L.trunk, 0]; J.neck = [0, hipY + L.trunk + L.neck, 0]; J.head = [0, hipY + L.trunk + L.neck + L.head, 0];
+    const st = k.stance == null ? .12 : k.stance, shift = k.shift || 0, drop = k.drop || 0;
+    const pz = shift, py = .08 + Math.sqrt(Math.max(.01, legLen * legLen - Math.pow(Math.max(0, st - .1 - Math.abs(shift)), 2))) - drop;
+    J.pelvis = [0, py, pz];
+    // legs: feet planted at +-stance; the knee bends forward and out over the toes when the hip is closer than a straight leg
+    for (const [s, sg] of [['', 1], ['2', -1]]) {
+      const hip = [0, py, pz + .1 * sg], an = [0, .08, sg * st], d = Math.hypot(hip[1] - an[1], hip[2] - an[2]);
+      J['hip' + s] = hip; J['ankle' + s] = an; J['toe' + s] = [L.foot * .95, .06, an[2] + sg * L.foot * .3];
+      const a = Math.min(d, L.thigh + L.shin - 1e-4), c = (L.thigh * L.thigh - L.shin * L.shin + a * a) / (2 * a), h = Math.sqrt(Math.max(0, L.thigh * L.thigh - c * c));
+      const ux = [0, (an[1] - hip[1]) / d, (an[2] - hip[2]) / d], mid = [hip[0], hip[1] + ux[1] * c, hip[2] + ux[2] * c];
+      J['knee' + s] = [mid[0] + h * .86, mid[1], mid[2] + sg * h * .5];
+    }
+    // trunk, tilted sideways round the pelvis
+    const tl = rad(k.tilt || 0), up = [0, Math.cos(tl), Math.sin(tl)], side = [0, -Math.sin(tl), Math.cos(tl)];
+    const at = (d, o = 0) => [0, py + up[1] * d + side[1] * o, pz + up[2] * d + side[2] * o];
+    J.chest = at(L.trunk); J.neck = at(L.trunk + L.neck); J.head = at(L.trunk + L.neck + L.head);
+    const arm = L.upper + L.fore;
+    for (const [s, sg] of [['', 1], ['2', -1]]) {
+      const sh = at(L.trunk - .02, .19 * sg); J['sh' + s] = sh;
+      let hd;
+      if (k.hold === 'goblet') hd = [.2, sh[1] - .2, J.chest[2] + .05 * sg];
+      else if (k.hold === 'suitcase' && s === '') hd = [.02, sh[1] - arm, sh[2]];
+      else if (s === '2' && k.reach2 === 'hip') hd = [.04, py + .06, J.hip2[2] - .06];
+      else if (s === '2' && k.reach2 === 'head') hd = [-.04, J.head[1] + .02, J.head[2] - .06];
+      else { const ab = rad(k.abd || 0); hd = [.02, sh[1] - Math.cos(ab) * arm, sh[2] + sg * Math.sin(ab) * arm]; }
+      // elbow: bend outward / down between shoulder and hand
+      const dd = Math.hypot(hd[0] - sh[0], hd[1] - sh[1], hd[2] - sh[2]), a = Math.min(dd, arm - 1e-4), c = (L.upper * L.upper - L.fore * L.fore + a * a) / (2 * a), h = Math.sqrt(Math.max(0, L.upper * L.upper - c * c));
+      const u = hd.map((v, i) => (v - sh[i]) / (dd || 1)), m = sh.map((v, i) => v + u[i] * c);
+      J['hand' + s] = hd; J['elbow' + s] = [m[0] - h * .3, m[1] - h * .6, m[2] + sg * h * .75];
+    }
     return J;
   }
   const useGL = () => !!(window.Body3D && !window.__FLAT_FIGURE && window.Body3D.ok());
@@ -268,6 +308,10 @@
         const hn = p.at || 'hand', two = !p.one, h2d = two ? [(P.hand[0] + P.hand2[0]) / 2, (P.hand[1] + P.hand2[1]) / 2] : P[hn];
         const e2d = two ? [(P.elbow[0] + P.elbow2[0]) / 2, (P.elbow[1] + P.elbow2[1]) / 2] : P[hn === 'hand2' ? 'elbow2' : 'elbow'], k = kbAt(h2d, e2d, p);
         const z = two ? (J.hand[2] + J.hand2[2]) / 2 : J[hn][2]; kb.push({ p, c: [k.c[0], k.c[1], z], h: [k.h[0], k.h[1], z] });
+      }
+      if (front3) for (const p of this.ex.props) if (p.t === 'kb') {   // bell in the front view: between both hands, or hanging from one
+        const two = !p.one, h = two ? J.hand.map((v, i) => (v + J.hand2[i]) / 2) : J[p.at || 'hand'];
+        kb.push({ p, c: [h[0], h[1] + (p.bu ? .1 : -(p.horns ? .09 : .1)), h[2]], h: h.slice() });
       }
       const view = this.o.view3d ? '34' : front3 ? 'front' : 'side', target = this.o.glow !== false ? ph.effort : 0;
       // glow eases between phases instead of switching (smooth, no popping)
@@ -530,32 +574,21 @@
     }
     drawFront(ctx, T, s, time) {
       const ph = this.o.mix != null ? { mix: this.o.mix, effort: 1 } : phase(this.ex, time, this.o.slow || 1);
-      const k = keyAt(this.ex.keys, ph.mix);
-      const legLen = L.thigh + L.shin, sp = rad(k.spread), hipY = .08 + legLen * Math.cos(sp);
-      const hipW = .1, shW = .19, near = '#EEF1F5';
-      const limb = (a, b, w, col, prof = [[0, .012, .35]]) => { const A2 = T(a), B2 = T(b), d = [B2[0] - A2[0], B2[1] - A2[1]], l = Math.hypot(d[0], d[1]) || 1; limbShape(ctx, A2, B2, w * 1.1 * s, w * .68 * s, [-d[1] / l, d[0] / l], prof.map(([sd, sz, at, sp]) => [sd, sz * s, at, sp]), col); };
-      const sh = [0, hipY + L.trunk];
-      for (const sg of [-1, 1]) {
-        const h = [sg * hipW, hipY]; limb(h, [sg * (hipW + legLen * Math.sin(sp)), .08], .12, near);
+      const J = jointsFront(keyAt(this.ex.keys, ph.mix)), P2 = q => [q[2], q[1]], near = '#EEF1F5';
+      const limb = (a, b, w) => { const A2 = T(P2(a)), B2 = T(P2(b)), d = [B2[0] - A2[0], B2[1] - A2[1]], l = Math.hypot(d[0], d[1]) || 1; limbShape(ctx, A2, B2, w * 1.1 * s, w * .68 * s, [-d[1] / l, d[0] / l], [[0, .012 * s, .35]], near); };
+      for (const sx of ['', '2']) { limb(J['hip' + sx], J['knee' + sx], .12); limb(J['knee' + sx], J['ankle' + sx], .1); }
+      { const A2 = T(P2(J.pelvis)), B2 = T(P2(J.chest)), d = [B2[0] - A2[0], B2[1] - A2[1]], l = Math.hypot(d[0], d[1]) || 1; limbShape(ctx, A2, B2, .28 * s, .38 * s, [-d[1] / l, d[0] / l], [[0, -.03 * s, .42, .25], [0, .015 * s, .8, .2]], near); }
+      limb(J.chest, J.neck, .08); ctx.fillStyle = near; ctx.beginPath(); ctx.arc(...T(P2(J.head)), L.head * s, 0, 7); ctx.fill();
+      const glow = ph.effort && this.o.glow !== false;
+      for (const sx of ['', '2']) {
+        limb(J['sh' + sx], J['elbow' + sx], .085); limb(J['elbow' + sx], J['hand' + sx], .07);
+        if (glow && this.ex.primary.includes('delts')) { ctx.save(); ctx.shadowColor = 'rgba(255,90,31,.9)'; ctx.shadowBlur = 14 * ph.effort; this.paintSeg(ctx, T, s, P2(J['sh' + sx]), P2(J['elbow' + sx]), 0, .5, 0, .11, 1, .3 + .7 * ph.effort); ctx.restore(); }
       }
-      { const A2 = T([0, hipY]), B2 = T(sh); limbShape(ctx, A2, B2, .28 * s, .38 * s, [1, 0], [[0, -.03 * s, .42, .25], [0, .015 * s, .8, .2]], near); }
-      ctx.fillStyle = near; ctx.beginPath(); ctx.arc(...T([0, sh[1] + L.neck + L.head]), L.head * s, 0, 7); ctx.fill();
-      limb(sh, [0, sh[1] + L.neck], .08, near);
-      const ab = rad(k.abd), arm = L.upper + L.fore;
-      for (const sg of [-1, 1]) {
-        const s0 = [sg * shW, sh[1] - .02], hand = add(s0, [sg * Math.sin(ab) * arm, -Math.cos(ab) * arm]);
-        limb(s0, hand, .085, near);
-        if (ph.effort && this.o.glow !== false && this.ex.primary.includes('delts')) {
-          ctx.save(); ctx.shadowColor = 'rgba(255,90,31,.9)'; ctx.shadowBlur = 14 * ph.effort;
-          this.paintSeg(ctx, T, s, s0, add(s0, mul(sub(hand, s0), .28)), 0, 1, 0, .11, 1, .3 + .7 * ph.effort); ctx.restore();
-        }
-        if (this.ex.props.some(p => p.t === 'db')) { ctx.fillStyle = '#1A1D22'; ctx.beginPath(); ctx.arc(...T(hand), .06 * s, 0, 7); ctx.fill(); ctx.strokeStyle = '#6B7480'; ctx.lineWidth = 2; ctx.stroke(); }
+      for (const p of this.ex.props) if (p.t === 'db' || p.t === 'kb') {
+        const pts = p.t === 'db' || p.one ? [J[p.at || 'hand']].concat(p.t === 'db' ? [J.hand2] : []) : [J.hand.map((v, i) => (v + J.hand2[i]) / 2)];
+        for (const h of pts) { ctx.fillStyle = '#1A1D22'; ctx.beginPath(); ctx.arc(...T([h[2], h[1] - (p.t === 'kb' ? .1 : 0)]), (p.t === 'kb' ? .08 : .06) * s, 0, 7); ctx.fill(); ctx.strokeStyle = '#6B7480'; ctx.lineWidth = 2; ctx.stroke(); }
       }
-      if (ph.effort && this.o.glow !== false && this.ex.primary.includes('calves')) {
-        ctx.save(); ctx.shadowColor = 'rgba(255,90,31,.9)'; ctx.shadowBlur = 12;
-        for (const sg of [-1, 1]) { const h = [sg * hipW, hipY], f = [sg * (hipW + legLen * Math.sin(sp)), .08]; this.paintSeg(ctx, T, s, h, f, .62, .9, 0, .08, 1, .3 + .6 * ph.effort); }
-        ctx.restore();
-      }
+      if (glow && this.ex.primary.includes('calves')) { ctx.save(); ctx.shadowColor = 'rgba(255,90,31,.9)'; ctx.shadowBlur = 12; for (const sx of ['', '2']) this.paintSeg(ctx, T, s, P2(J['knee' + sx]), P2(J['ankle' + sx]), .1, .6, 0, .08, 1, .3 + .6 * ph.effort); ctx.restore(); }
     }
   }
 

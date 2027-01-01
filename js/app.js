@@ -6,7 +6,7 @@ const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], DAYN = ['Monday'
 const todayKey = DAYS[(new Date().getDay() + 6) % 7];
 const MNAME = { quads: 'Quads', hams: 'Hamstrings', glutes: 'Glutes', calves: 'Calves', adductors: 'Inner thighs', hipflexors: 'Hip flexors', chest: 'Chest', abs: 'Abs', obliques: 'Obliques', serratus: 'Serratus', lats: 'Lats', upperback: 'Upper back', lowerback: 'Lower back', traps: 'Traps', delts: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms' };
 const LIVE = !window.claude ? 'live/' : 'https://shidosean.github.io/form-check-live/live/', LIVE_EX = ['squat', 'bw-squat', 'goblet-squat', 'lunge', 'pushup', 'plank', 'rdl', 'deadlift', 'ohp', 'curl'];
-const NO_LIVE = new Set(['kb-halo', 'kb-windmill', 'kb-turkish-get-up', 'kb-suitcase-carry']);   // moves the live coach can't count
+const NO_LIVE = new Set(['kb-halo', 'kb-windmill', 'kb-turkish-get-up', 'kb-suitcase-carry', 'kb-waiter-walk', 'kb-rack-carry', 'kb-around-the-world', 'kb-figure-8', 'kb-side-bend', 'kb-lateral-lunge', 'kb-cossack-squat', 'kb-pullover']);   // moves the live coach can't count
 const canLive = id => !!BY[id] && !NO_LIVE.has(id);
 const liveLink = (id, cls = 'btn') => canLive(id) ? `<a class="${cls}" href="${LIVE}?ex=${encodeURIComponent(id)}"${STANDALONE ? '' : ' target="_blank" rel="noopener"'}>● Go live</a>` : '';
 const liveWorkoutHref = (day, from = 0, set = 1) => { const all = week[day].items.filter(it => BY[it.id]), its = all.filter(it => canLive(it.id)), nxt = all.slice(from).find(it => canLive(it.id)), i = Math.max(0, its.indexOf(nxt));
@@ -227,6 +227,9 @@ const STARTER = {
 };
 // Full-body kettlebell workouts: [id, sets, reps, secs]. Reps marked "each side" in `how` are per side.
 const KBW = {
+  'kb-daily': { name: 'Daily full body (one bell)', level: 'Beginner+', mins: 25, days: 'Every day: 2 rounds most days, 3 rounds on fresh days',
+    how: 'Made for one 20 kg bell. A circuit: one set of each move in order, rest 60 s, repeat for 2 rounds (3 on days you feel fresh). Rows, presses, lunges and carries: reps on each side. Pushes and pulls are balanced, every muscle group gets work, and the hinge and core moves protect the back. If you cannot press 20 kg strictly 5 times a side, do the half-kneeling press as holds at the top for 10 s instead, and build up. Skip a day or do 1 easy round if you are sore or your back grumbles; stop any move that hurts.',
+    items: [['kb-swing', 3, 15], ['kb-goblet-squat', 3, 10], ['kb-row', 3, 10], ['kb-floor-press', 3, 8], ['kb-half-kneeling-press', 3, 5], ['kb-lateral-lunge', 3, 6], ['kb-suitcase-carry', 3, 0, 30], ['kb-dead-bug', 3, 8], ['kb-calf-raise', 3, 15]] },
   'kb-start': { name: 'Beginner full body', level: 'Beginner', mins: 30, days: '3 days a week, a rest day between',
     how: 'Straight sets: finish all sets of one exercise, then move on. Rest 60–90 s between sets. Presses, rows and carries: do the reps on each side. Pick a bell you could lift 3–4 more times at the end of each set.',
     items: [['kb-goblet-squat', 3, 10], ['kb-deadlift', 3, 10], ['kb-press', 3, 8], ['kb-row', 3, 10], ['kb-swing', 3, 15], ['kb-suitcase-carry', 2, 0, 30]] },
@@ -248,7 +251,7 @@ function kbWorkoutsHtml() {
     ${Object.entries(KBW).map(([k, w]) => `<details class="kbw-card"><summary><div><b>${esc(w.name)}</b><small>${esc(w.level)} · about ${w.mins} min · ${esc(w.days)}</small></div><span class="kbw-n">${w.items.length} moves</span></summary>
       <p class="small">${esc(w.how)}</p>
       <ol class="kbw-list">${w.items.map(([id, st, r, sec]) => `<li><button class="linkish" data-open="${esc(id)}">${esc(BY[id] ? BY[id].name : id)}</button><span>${st} × ${r ? r + (r === 1 ? ' rep' : ' reps') : sec + ' s'}</span></li>`).join('')}</ol>
-      <div class="kbw-add"><select data-kbday="${k}" aria-label="Day for ${esc(w.name)}">${DAYS.map((d, i) => `<option value="${d}" ${d === selDay ? 'selected' : ''}>${DAYN[i]}${week[d].items.length && !week[d].rest ? ' (replaces ' + week[d].items.length + ')' : ''}</option>`).join('')}</select><button class="btn hot" data-kbput="${k}">Put on this day</button></div></details>`).join('')}</section>`;
+      <div class="kbw-add"><select data-kbday="${k}" aria-label="Day for ${esc(w.name)}"><option value="all">Every day (Mon–Sun)</option>${DAYS.map((d, i) => `<option value="${d}" ${d === selDay ? 'selected' : ''}>${DAYN[i]}${week[d].items.length && !week[d].rest ? ' (replaces ' + week[d].items.length + ')' : ''}</option>`).join('')}</select><button class="btn hot" data-kbput="${k}">Put on this day</button></div></details>`).join('')}</section>`;
 }
 function newItem(id, sets = 3, reps = 10, secs = 30) { return { k: 'i' + (uidN++), id, sets, reps, secs }; }
 $('#week').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; selDay = b.dataset.day; renderPlan(); });
@@ -307,7 +310,9 @@ $('#lib').addEventListener('click', e => {
   const a = e.target.closest('[data-add]'), o = e.target.closest('[data-open]');
   if (e.target.closest('[data-done]')) { selDay = adding; adding = null; go('plan'); return; }
   const kp = e.target.closest('[data-kbput]');
-  if (kp) { const k = kp.dataset.kbput, w = KBW[k], d = $(`#lib [data-kbday="${k}"]`).value; week[d] = { rest: false, wk: k, items: w.items.map(([id, st, r, sec]) => newItem(id, st, r || 10, sec || 30)), ...(week[d].extra ? { extra: week[d].extra } : {}) }; store.save(d); selDay = d; go('plan'); return; }
+  if (kp) { const k = kp.dataset.kbput, w = KBW[k], v = $(`#lib [data-kbday="${k}"]`).value, ds = v === 'all' ? DAYS : [v];
+    for (const d of ds) { week[d] = { rest: false, wk: k, items: w.items.map(([id, st, r, sec]) => newItem(id, st, r || 10, sec || 30)), ...(week[d].extra ? { extra: week[d].extra } : {}) }; store.save(d); }
+    selDay = v === 'all' ? todayKey : v; go('plan'); return; }
   if (a) { addTo(adding, a.dataset.add); a.textContent = '✓'; return; }
   if (o) openDetail(o.dataset.open);
 });
