@@ -39,6 +39,30 @@
     if (a && typeof a === 'object') { const o = {}; for (const k in a) o[k] = (k in b) ? lerpObj(a[k], b[k], t) : a[k]; return o; }
     return a;
   }
+
+  // ---- detailed body shapes, drawn in screen space
+  const bump = (t, c, w = .34) => Math.max(0, 1 - ((t - c) / w) ** 2);
+  // tapered limb with muscle bellies: A,B screen points; w0,w1 full widths (px); n = unit screen normal of the "front";
+  // prof = [[side(+1 front/-1 back), size(px), at(0..1), spread], ...]
+  function limbShape(ctx, A, B, w0, w1, n, prof, col, shade = true) {
+    const N = 14, fr = [], bk = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, c = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], base = (w0 + (w1 - w0) * t) / 2;
+      let wf = base, wb = base;
+      for (const [sd, sz, at, sp] of prof) { const v = sz * bump(t, at, sp || .34); if (sd > 0) wf += v; else if (sd < 0) wb += v; else { wf += v; wb += v; } }
+      fr.push([c[0] + n[0] * wf, c[1] + n[1] * wf]); bk.push([c[0] - n[0] * wb, c[1] - n[1] * wb]);
+    }
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(...fr[0]); for (const q of fr) ctx.lineTo(...q);
+    for (let i = bk.length - 1; i >= 0; i--) ctx.lineTo(...bk[i]); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(...A, w0 / 2, 0, 7); ctx.arc(...B, w1 / 2, 0, 7); ctx.fill();
+    if (shade) { ctx.strokeStyle = 'rgba(20,24,30,.16)'; ctx.lineWidth = Math.max(1, w0 * .12); ctx.beginPath(); ctx.moveTo(...bk[1]); for (let i = 2; i < bk.length - 1; i++) ctx.lineTo(...bk[i]); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = Math.max(1, w0 * .08); ctx.beginPath(); const f2 = fr.map(q => [q[0] - n[0] * w0 * .12, q[1] - n[1] * w0 * .12]); ctx.moveTo(...f2[2]); for (let i = 3; i < f2.length - 2; i++) ctx.lineTo(...f2[i]); ctx.stroke(); }
+  }
+  // unit normal of segment a->b (screen) on the side closest to direction `toward` (screen vector)
+  function sideNormal(a, b, toward) {
+    const d = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(d[0], d[1]) || 1; let n = [-d[1] / l, d[0] / l];
+    if (n[0] * toward[0] + n[1] * toward[1] < 0) n = [-n[0], -n[1]]; return n;
+  }
   // pose at mix 0..1 through 2 or more keyframes, in order
   function keyAt(keys, mix) {
     if (keys.length <= 2) return lerpObj(keys[0], keys[1], mix);
@@ -136,18 +160,77 @@
       if (this.o.view3d) return this.draw3d(ctx, W, H, P, ph);
       const glow = this.o.glow !== false ? ph.effort : 0;
       this.props(ctx, T, s, P, 'back');
-      const limb = (a, b, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(...T(a)); ctx.lineTo(...T(b)); ctx.stroke(); };
       const far = '#8F97A3', near = '#EEF1F5';
-      limb(P.hip, P.knee2, .12, far); limb(P.knee2, P.ankle2, .095, far); limb(P.ankle2, P.toe2, .06, far);
-      limb(P.sh, P.elbow2, .085, far); limb(P.elbow2, P.hand2, .07, far);
-      limb(P.hip, P.sh, .2, near); limb(P.sh, P.neck, .08, near);
-      ctx.fillStyle = near; ctx.beginPath(); ctx.arc(...T(P.head), L.head * s, 0, 7); ctx.fill();
-      limb(P.hip, P.knee, .125, near); limb(P.knee, P.ankle, .1, near); limb(P.ankle, P.toe, .065, near);
+      // floor shadow and the path the weight travels (detail view)
+      if (!this.o.thumb) { const cx = (P.ankle[0] + P.ankle2[0] + P.hip[0] * 2) / 4, sp = T([cx, 0]); ctx.save(); ctx.translate(sp[0], sp[1]); ctx.scale(1, .18);
+        const g = ctx.createRadialGradient(0, 0, 1, 0, 0, .5 * s); g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, .5 * s, 0, 7); ctx.fill(); ctx.restore(); }
+      if (this.o.labels && this.o.mix == null) this.trail(ctx, T, s, P);
+      this.body(ctx, T, s, P, r, '2', far);
+      this.torso(ctx, T, s, P, r, near);
+      this.body(ctx, T, s, P, r, '', near, 'leg');
       if (glow) this.glow(ctx, T, s, P, r, glow);
-      limb(P.sh, P.elbow, .09, near); limb(P.elbow, P.hand, .075, near);
+      this.body(ctx, T, s, P, r, '', near, 'arm');
       if (glow) this.glowArms(ctx, T, s, P, glow);
       this.props(ctx, T, s, P, 'front');
       if (this.o.labels) this.labels(ctx, T, s, P, r, W);
+    }
+    // one side's leg and arm (s2 '' near, '2' far); part: 'leg' | 'arm' | both
+    body(ctx, T, s, P, r, s2, col, part) {
+      const hip = T(P.hip), kn = T(P['knee' + s2]), an = T(P['ankle' + s2]), toe = T(P['toe' + s2]);
+      const sh = T(P.sh), el = T(P['elbow' + s2]), hd = T(P['hand' + s2]);
+      const toeDir = [toe[0] - an[0], toe[1] - an[1]], far = s2 === '2', k = far ? .94 : 1;
+      if (part !== 'arm') {
+        const nT = sideNormal(hip, kn, toeDir), nS = sideNormal(kn, an, toeDir);
+        limbShape(ctx, hip, kn, .15 * s * k, .095 * s * k, nT, [[1, .022 * s, .42], [-1, .014 * s, .35], [1, .008 * s, .85, .15]], col, !far);
+        limbShape(ctx, kn, an, .092 * s * k, .055 * s * k, nS, [[-1, .028 * s, .3, .3], [1, .004 * s, .2]], col, !far);
+        this.foot(ctx, s, an, toe, kn, col);
+      }
+      if (part !== 'leg') {
+        const fore = [hd[0] - el[0], hd[1] - el[1]], tf = this.front(r), nU = sideNormal(sh, el, [fore[0] + tf[0] * 30, fore[1] + tf[1] * 30]);
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(...[sh[0] + (el[0] - sh[0]) * .12, sh[1] + (el[1] - sh[1]) * .12], .062 * s * k, 0, 7); ctx.fill();   // shoulder cap
+        limbShape(ctx, sh, el, .1 * s * k, .07 * s * k, nU, [[1, .012 * s, .55], [-1, .016 * s, .4]], col, !far);
+        limbShape(ctx, el, hd, .072 * s * k, .046 * s * k, sideNormal(el, hd, nU), [[0, .008 * s, .25, .3]], col, !far);
+        this.hand(ctx, s, el, hd, col);
+      }
+    }
+    front(r) { const a = rad(r.trunk); return [Math.cos(a), Math.sin(a)]; }   // screen-space "front" of the trunk (y down)
+    torso(ctx, T, s, P, r, col) {
+      const hip = T(P.hip), sh = T(P.sh), f = this.front(r), n = sideNormal(hip, sh, f);
+      limbShape(ctx, hip, sh, .2 * s, .19 * s, n, [[1, .032 * s, .8, .26], [1, .006 * s, .3, .2], [-1, .045 * s, .04, .2], [-1, .022 * s, .72, .3], [0, -.016 * s, .42, .22]], col);
+      const nd = upDir(r.trunk + (r.nod || 0) * .6), nk0 = T(P.sh), nk1 = T(P.neck);
+      limbShape(ctx, nk0, nk1, .085 * s, .07 * s, n, [], col, false);
+      const h = T(P.head), fa = rad(r.trunk + (r.nod || 0) * .6), fd = [Math.cos(fa), Math.sin(fa)], up = [nd[0], -nd[1]], R = L.head * s;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(h[0], h[1], R, R * 1.08, Math.atan2(up[1], up[0]) + Math.PI / 2, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(h[0] + fd[0] * R * .8 + up[0] * R * .15, h[1] + fd[1] * R * .8 + up[1] * R * .15); ctx.lineTo(h[0] + fd[0] * R * 1.2 - up[0] * R * .05, h[1] + fd[1] * R * 1.2 - up[1] * R * .05);
+      ctx.lineTo(h[0] + fd[0] * R * .8 - up[0] * R * .3, h[1] + fd[1] * R * .8 - up[1] * R * .3); ctx.fill();                                                // nose
+      ctx.beginPath(); ctx.moveTo(h[0] + fd[0] * R * .5 - up[0] * R * .65, h[1] + fd[1] * R * .5 - up[1] * R * .65); ctx.lineTo(h[0] + fd[0] * R * .1 - up[0] * R * 1.05, h[1] + fd[1] * R * .1 - up[1] * R * 1.05);
+      ctx.lineTo(h[0] - fd[0] * R * .3 - up[0] * R * .6, h[1] - fd[1] * R * .3 - up[1] * R * .6); ctx.fill();                                                  // jaw
+      ctx.fillStyle = 'rgba(20,24,30,.55)'; ctx.beginPath(); ctx.arc(h[0] + fd[0] * R * .55 + up[0] * R * .18, h[1] + fd[1] * R * .55 + up[1] * R * .18, Math.max(1, R * .09), 0, 7); ctx.fill();   // eye
+      ctx.fillStyle = 'rgba(20,24,30,.14)'; ctx.beginPath(); ctx.ellipse(h[0] - fd[0] * R * .15, h[1] - fd[1] * R * .15, R * .16, R * .24, Math.atan2(up[1], up[0]), 0, 7); ctx.fill();   // ear
+    }
+    foot(ctx, s, an, toe, kn, col) {
+      const f = [toe[0] - an[0], toe[1] - an[1]], l = Math.hypot(f[0], f[1]) || 1, u = [f[0] / l, f[1] / l];
+      let nu = [-u[1], u[0]]; if (nu[0] * (kn[0] - an[0]) + nu[1] * (kn[1] - an[1]) < 0) nu = [-nu[0], -nu[1]];
+      const at = (a, b) => [an[0] + u[0] * a * s + nu[0] * b * s, an[1] + u[1] * a * s + nu[1] * b * s];
+      const pts = [at(-.03, .035), at(-.06, -.005), at(-.045, -.035), at(.06, -.04), at(.17, -.03), at(.2, -.012), at(.18, .008), at(.08, .03), at(.02, .045)];
+      ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1, .012 * s);
+      ctx.beginPath(); ctx.moveTo(...pts[0]); for (const q of pts) ctx.lineTo(...q); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    hand(ctx, s, el, hd, col) {
+      const d = [hd[0] - el[0], hd[1] - el[1]], l = Math.hypot(d[0], d[1]) || 1, u = [d[0] / l, d[1] / l], c = [hd[0] + u[0] * .03 * s, hd[1] + u[1] * .03 * s];
+      ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(c[0], c[1], .05 * s, .032 * s, Math.atan2(u[1], u[0]), 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(hd[0] - u[1] * .022 * s, hd[1] + u[0] * .022 * s, .022 * s, .013 * s, Math.atan2(u[1], u[0]) + .6, 0, 7); ctx.fill();   // thumb
+    }
+    // faint dotted path of the weight (or hands) through one rep, with the current point marked
+    trail(ctx, T, s, P) {
+      const hasW = this.ex.props.some(p => ['bar', 'db', 'kb'].includes(p.t)); if (!hasW) return;
+      const kb = this.ex.props.find(p => p.t === 'kb');
+      if (!this._trail) {
+        this._trail = [];
+        for (let i = 0; i <= 40; i++) { const Q = solve(keyAt(this.ex.keys, i / 40)); this._trail.push(kb ? kbAt(Q.hand, Q.elbow, kb).c : Q.hand); }
+      }
+      ctx.save(); ctx.setLineDash([2, 5]); ctx.strokeStyle = 'rgba(255,138,92,.55)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath(); this._trail.forEach((q, i) => { const t = T(q); i ? ctx.lineTo(...t) : ctx.moveTo(...t); }); ctx.stroke(); ctx.restore();
     }
     labels(ctx, T, s, P, r, W) {
       const spots = { quads: ['hip', 'knee', 1], hams: ['hip', 'knee', -1], glutes: ['hip', 'hip', -1], calves: ['knee', 'ankle', -1], adductors: ['hip', 'knee', 0], chest: ['sh', 'sh', 1], abs: ['hip', 'sh', 1], obliques: ['hip', 'sh', 0], lats: ['hip', 'sh', -1], upperback: ['sh', 'sh', -1], lowerback: ['hip', 'hip', -1], traps: ['sh', 'neck', -1], delts: ['sh', 'sh', 0], biceps: ['sh', 'elbow', 1], triceps: ['sh', 'elbow', -1], forearms: ['elbow', 'hand', 0], hipflexors: ['hip', 'hip', 1], serratus: ['sh', 'hip', 1] };
@@ -218,9 +301,9 @@
           if (p.t === 'cable') { const f = p.from_; disc(f, .05, steel); line(f, at, 1.5, '#C9CED6'); }
           if (p.t === 'footplate') { const c0 = at || [p.x, p.y], a = rad(p.ang), d = [Math.cos(a) * .2, Math.sin(a) * .2]; line(sub(c0, mul(d, .3)), add(c0, d), .05 * s, steel); }
         } else {
-          if (p.t === 'bar') { disc(at, p.r, '#1A1D22', '#6B7480'); disc(at, .025, '#C9CED6'); }
-          if (p.t === 'db') { if (p.up) { disc(add(at, [0, .07]), .055, '#1A1D22', '#6B7480'); disc(add(at, [0, -.07]), .055, '#1A1D22', '#6B7480'); } else disc(at, .07, '#1A1D22', '#6B7480'); }
-          if (p.t === 'kb') { const k = kbAt(at, P[p.at === 'hand2' ? 'elbow2' : 'elbow'], p); line(k.h, add(k.h, mul(sub(k.c, k.h), .45)), Math.max(2, .022 * s), '#6B7480'); disc(k.c, .085, '#2A2F36', '#A3ACB8'); }
+          if (p.t === 'bar') { disc(at, p.r, '#1A1D22', '#6B7480'); disc(at, p.r * .8, '#23272E', '#3A414B'); disc(at, p.r * .42, '#1A1D22', '#4A525E'); disc(at, .03, '#C9CED6', '#8A94A3'); }
+          if (p.t === 'db') { if (p.up) { line(add(at, [0, .07]), add(at, [0, -.07]), Math.max(2, .02 * s), '#8A94A3'); for (const dy of [.075, -.075]) { disc(add(at, [0, dy]), .055, '#1A1D22', '#6B7480'); disc(add(at, [0, dy]), .03, '#2A2F36'); } } else { disc(at, .07, '#1A1D22', '#6B7480'); disc(at, .045, '#2A2F36', '#3A414B'); disc(at, .015, '#8A94A3'); } }
+          if (p.t === 'kb') { const k = kbAt(at, P[p.at === 'hand2' ? 'elbow2' : 'elbow'], p); const hc = add(k.h, mul(sub(k.c, k.h), .42)); ctx.strokeStyle = '#A3ACB8'; ctx.lineWidth = Math.max(2, .016 * s); ctx.beginPath(); ctx.arc(...T(hc), .045 * s, 0, 7); ctx.stroke(); disc(k.c, .085, '#2A2F36', '#A3ACB8'); ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.arc(...T(add(k.c, [-.025, .03])), .03 * s, 0, 7); ctx.fill(); }
           if (p.t === 'handle') disc(at, .035, steel);
           if (p.t === 'roll') disc(add(at, [0, .0]), .055, padHi);
           if (p.t === 'cable') { if (p.handle === 'bar') line(add(at, [-.08, 0]), add(at, [.08, 0]), 5, steel); else disc(at, .03, steel); }
@@ -249,6 +332,7 @@
       const T = q => { const p = proj(q); return [ox + p[0] * s, oy - p[1] * s]; };
       // floor
       ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.beginPath(); [[-1.2, -.5], [1.2, -.5], [1.2, .5], [-1.2, .5]].forEach(([x, z], i) => { const p = T([x, 0, z]); i ? ctx.lineTo(...p) : ctx.moveTo(...p); }); ctx.fill();
+      { const sc = T([P.hip[0], 0, 0]); ctx.save(); ctx.translate(...sc); ctx.scale(1, .3); const g = ctx.createRadialGradient(0, 0, 1, 0, 0, .45 * s); g.addColorStop(0, 'rgba(0,0,0,.4)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, .45 * s, 0, 7); ctx.fill(); ctx.restore(); }
       const steel = '#5B6470', pad = '#3A414B', dark = '#1A1D22';
       const poly = (pts, col) => { ctx.fillStyle = col; ctx.beginPath(); pts.forEach((q, i) => { const p = T(q); i ? ctx.lineTo(...p) : ctx.moveTo(...p); }); ctx.closePath(); ctx.fill(); };
       const ln = (a, c, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(...T(a)); ctx.lineTo(...T(c)); ctx.stroke(); };
@@ -268,12 +352,16 @@
       }
       // body parts, far to near
       const near = '#EEF1F5', far = '#AEB5BF', parts = [];
-      const seg = (a, c, w, col) => parts.push({ d: (proj(a)[2] + proj(c)[2]) / 2, f: () => ln(a, c, w * s, col), a, c, w });
+      const shapeOf = { thigh: [1.2, .76, [[0, .02, .42]]], shin: [.92, .55, [[0, .022, .3, .3]]], foot: [.8, .55, []], upper: [1.1, .78, [[0, .012, .45]]], fore: [.95, .62, [[0, .008, .25]]], torso: [.92, 1.06, [[0, .02, .8, .26], [0, -.02, .42, .22]]], neck: [1, .85, []], pelvis: [1, 1, []] };
+      const seg = (a, c, w, col, kind) => parts.push({ d: (proj(a)[2] + proj(c)[2]) / 2, f: () => { const A2 = T(a), B2 = T(c), sh2 = shapeOf[kind]; if (!sh2) return ln(a, c, w * s, col);
+        const d = [B2[0] - A2[0], B2[1] - A2[1]], l = Math.hypot(d[0], d[1]) || 1; limbShape(ctx, A2, B2, w * s * sh2[0], w * s * sh2[1], [-d[1] / l, d[0] / l], sh2[2].map(([sd, sz, at, sp]) => [sd, sz * s, at, sp]), col, col === near); }, a, c, w });
       for (const [s2, col] of [['2', far], ['', near]]) {
-        seg(J['hip' + s2], J['knee' + s2], .125, col); seg(J['knee' + s2], J['ankle' + s2], .1, col); seg(J['ankle' + s2], J['toe' + s2], .065, col);
-        seg(J['sh' + s2], J['elbow' + s2], .09, col); seg(J['elbow' + s2], J['hand' + s2], .075, col);
+        seg(J['hip' + s2], J['knee' + s2], .125, col, 'thigh'); seg(J['knee' + s2], J['ankle' + s2], .1, col, 'shin'); seg(J['ankle' + s2], J['toe' + s2], .065, col, 'foot');
+        seg(J['sh' + s2], J['elbow' + s2], .09, col, 'upper'); seg(J['elbow' + s2], J['hand' + s2], .075, col, 'fore');
+        parts.push({ d: proj(J['hand' + s2])[2] + .001, f: () => disc(J['hand' + s2], .038, col) });
+        parts.push({ d: proj(J['sh' + s2])[2] + .001, f: () => disc(J['sh' + s2], .058, col) });
       }
-      seg(J.hip2, J.hip, .14, near); seg(J.sh2, J.sh, .15, near); seg(J.pelvis, J.chest, .24, near); seg(J.chest, J.neck, .08, near);
+      seg(J.hip2, J.hip, .14, near, 'pelvis'); seg(J.sh2, J.sh, .15, near); seg(J.pelvis, J.chest, .24, near, 'torso'); seg(J.chest, J.neck, .08, near, 'neck');
       parts.push({ d: proj(J.head)[2], f: () => disc(J.head, .11, near) });
       parts.sort((a, b) => a.d - b.d).forEach(p => p.f());
       // muscle glow on both sides
@@ -308,12 +396,12 @@
       const k = keyAt(this.ex.keys, ph.mix);
       const legLen = L.thigh + L.shin, sp = rad(k.spread), hipY = .08 + legLen * Math.cos(sp);
       const hipW = .1, shW = .19, near = '#EEF1F5';
-      const limb = (a, b, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(...T(a)); ctx.lineTo(...T(b)); ctx.stroke(); };
+      const limb = (a, b, w, col, prof = [[0, .012, .35]]) => { const A2 = T(a), B2 = T(b), d = [B2[0] - A2[0], B2[1] - A2[1]], l = Math.hypot(d[0], d[1]) || 1; limbShape(ctx, A2, B2, w * 1.1 * s, w * .68 * s, [-d[1] / l, d[0] / l], prof.map(([sd, sz, at, sp]) => [sd, sz * s, at, sp]), col); };
       const sh = [0, hipY + L.trunk];
       for (const sg of [-1, 1]) {
         const h = [sg * hipW, hipY]; limb(h, [sg * (hipW + legLen * Math.sin(sp)), .08], .12, near);
       }
-      limb([0, hipY], sh, .3, near);
+      { const A2 = T([0, hipY]), B2 = T(sh); limbShape(ctx, A2, B2, .28 * s, .38 * s, [1, 0], [[0, -.03 * s, .42, .25], [0, .015 * s, .8, .2]], near); }
       ctx.fillStyle = near; ctx.beginPath(); ctx.arc(...T([0, sh[1] + L.neck + L.head]), L.head * s, 0, 7); ctx.fill();
       limb(sh, [0, sh[1] + L.neck], .08, near);
       const ab = rad(k.abd), arm = L.upper + L.fore;
