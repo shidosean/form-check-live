@@ -600,6 +600,7 @@ function draw(spec) { curEx = spec.ex;
   useBody(spec.sex);
   const M = pose(spec.J, spec.front);
   props(spec.ex, spec.J, spec.kb || [], spec.fitPoses, spec.sex); const M2 = pose(spec.J, spec.front); if (!mh) muscles(spec.muscles, spec.effort, M2);
+  else { mhShow(); mhMuscles(spec.muscles, spec.effort); }
   if (mh) mhShow();
   const hx = (spec.J.ankle[0] + spec.J.ankle2[0] + spec.J.pelvis[0] * 2) / 4; shadow.position.x = hx; floor.position.x = hx;
   frame(spec.view, spec.bounds, w / h, spec.time || 0);
@@ -741,8 +742,49 @@ function mhPose(J) {
 // where each hand really is, against where the app wanted it: free weights go in the real hand
 const mhResid = new WeakMap();
 function rOf(J, h) { const r = mh && mhResid.get(J); if (!r) return V(); if (h === 'both') return (r[''] || V()).clone().add(r['2'] || V()).multiplyScalar(.5); return (r[h === 'hand2' ? '2' : ''] || V()).clone(); }
+// new body skin: 18 muscle maps glow like the old body (red-orange, blended), plus shorts (both) and a sports top (female)
+function mhSkinMat() {
+  const m = new MeshPhysicalMaterial(SKIN), u = m.userData; u.m = [0, 1, 2, 3, 4].map(() => new Vector4()); u.cl = new Vector4(1, 0, 0, 0);
+  m.onBeforeCompile = sh => {
+    u.m.forEach((v, k) => { sh.uniforms['uM' + k] = { value: v }; }); sh.uniforms.uCl = { value: u.cl };
+    const dec = [0, 1, 2, 3, 4].map(k => `attribute vec4 mus${k}; varying vec4 vM${k};`).join('\n');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + dec + '\nattribute vec4 cloth; varying vec4 vCl;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + [0, 1, 2, 3, 4].map(k => `vM${k} = mus${k};`).join(' ') + ' vCl = cloth;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + [0, 1, 2, 3, 4].map(k => `uniform vec4 uM${k}; varying vec4 vM${k};`).join('\n') + '\nuniform vec4 uCl; varying vec4 vCl;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float cl = clamp(vCl.x * uCl.x + vCl.y * uCl.y, 0., 1.); cl = smoothstep(.46, .54, cl);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .095, .115), cl);
+float mg = clamp(dot(vM0, uM0) + dot(vM1, uM1) + dot(vM2, uM2) + dot(vM3, uM3) + dot(vM4, uM4), 0., 1.); mg = mg * mg * (3. - 2. * mg) * (1. - cl * .6);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .17, .03), mg * .92);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.55, .1, .0) * mg * .35;');
+  };
+  m.customProgramCacheKey = () => 'mh-glow';
+  return m;
+}
+function mhMuscles(list, effort) {
+  const u = mh.b.mesh.material.userData; if (!u.m) return;
+  const W = new Map(list.map(([m, w]) => [m, w])), k = effort ? .34 + .66 * effort : 0, names = mh.b.meta.muscles || [];
+  const v = names.map(n => (W.get(n) || 0) * k); while (v.length < 20) v.push(0);
+  u.m.forEach((q, i) => q.set(v[4 * i], v[4 * i + 1], v[4 * i + 2], v[4 * i + 3]));
+  u.cl.set(1, curSex === 'f' ? 1 : 0, 0, 0);
+}
+// her hair: a short cap over the back and top of the head and a ponytail, fixed to the head bone
+function mhHair() {
+  const b = mh.b, geo = b.mesh.geometry, pos = geo.attributes.position, mp = geo.morphAttributes.position[0], si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+  const hi = b.meta.bones.indexOf('head'), bb = new Box3(), p = V();
+  for (let i = 0; i < pos.count; i++) { if (si.getComponent(i, 0) !== hi || sw.getComponent(i, 0) < .6) continue; p.fromBufferAttribute(pos, i).add(V().fromBufferAttribute(mp, i)); bb.expandByPoint(p); }
+  const c = bb.getCenter(V()), sz = bb.getSize(V()), g = new Group(), H0 = V(...b.meta.female.head.head);
+  const cap = new Mesh(new SphereGeometry(1, 36, 24, 0, Math.PI * 2, 0, Math.PI * .56), hair);
+  cap.scale.set(sz.x / 2 + .007, sz.y * .47 + .006, sz.z / 2 + .009); cap.position.set(0, sz.y * .07, -.008); cap.rotation.x = -.85;   // tipped back: covers top and back, leaves the face clear
+  const tie = new Mesh(new SphereGeometry(.024, 16, 12), hair); tie.position.set(0, sz.y * .12, -sz.z / 2 - .012);
+  const tail = new Mesh(new CylinderGeometry(.022, .008, .17, 14), hair); tail.position.set(0, sz.y * .12 - .085, -sz.z / 2 - .03); tail.rotation.x = -.35;
+  g.add(cap, tie, tail); g.position.copy(c).sub(H0); g.visible = false;
+  b.bones.head.add(g); mh.hair = g;
+}
 function mhShow() {
-  if (!mh) return; if (!mh.b.group.parent) scene.add(mh.b.group);
+  if (!mh) return; if (!mh.b.mesh.material.userData.m) { mh.b.mesh.material = mhSkinMat(); mhHair(); }
+  if (mh.hair) mh.hair.visible = curSex === 'f';
+  if (!mh.b.group.parent) scene.add(mh.b.group);
   body.visible = false; mh.b.group.visible = true;
 }
 // test helper (new body): how far each hand's palm is from where it should grip, and the gap between the skin and each pad

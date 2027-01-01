@@ -101,6 +101,81 @@ PM, NM = body_arrays(VM); PF, NF = body_arrays(VF)
 hm, tm = joints_at(VM); hf, tf = joints_at(VF)
 offM, offF = VM[used][:, 1].min(), VF[used][:, 1].min()
 
+# ---- muscle maps (18 channels) and clothing (top, shorts), painted in the rest pose with soft edges
+MUS = ['quads', 'hams', 'adductors', 'hipflexors', 'calves', 'biceps', 'triceps', 'delts', 'forearms',
+       'chest', 'abs', 'obliques', 'lats', 'upperback', 'lowerback', 'glutes', 'serratus', 'traps']
+P0 = PM.astype(np.float64); H = {b: hm[b] * S - np.array([0, offM * S, 0]) for b in order}
+dom = np.array([order[top[i, 0]] for i in range(nv)])
+def band(x, a, b, f):                      # 1 inside [a, b], soft edges of width f
+    return np.clip((x - a) / f + .5, 0, 1) * np.clip((b - x) / f + .5, 0, 1)
+def angd(a, c): return np.abs((a - c + np.pi) % (2 * np.pi) - np.pi)
+def sector(ph, c, w, f=.35): return np.clip((w - angd(ph, c)) / f + .5, 0, 1)
+Wm = np.zeros((nv, 20)); M_ = {m: i for i, m in enumerate(MUS)}
+def limb(mask, A, B, front):
+    ax = B - A; L = np.linalg.norm(ax); ax /= L; q = P0[mask] - A; t = q @ ax / L
+    r = q - np.outer(q @ ax, ax); f = front - ax * (front @ ax); f /= np.linalg.norm(f); sd = np.cross(ax, f)
+    return t, np.arctan2(r @ sd, r @ f)
+for X in ('L', 'R'):
+    sg = 1 if X == 'L' else -1                  # MakeHuman left is +x; the inner side of this limb points to -sg*x
+    # thigh
+    m = np.char.startswith(dom, 'upperleg') & np.char.endswith(dom, X)
+    t, ph = limb(m, H['upperleg01.' + X], H['lowerleg01.' + X], np.array([0, 0, 1.]))
+    # make +pi/2 the inner side whichever leg this is
+    sdv = np.cross((H['lowerleg01.' + X] - H['upperleg01.' + X]) / np.linalg.norm(H['lowerleg01.' + X] - H['upperleg01.' + X]), [0, 0, 1.])
+    if sdv[0] * sg > 0: ph = -ph
+    idx = np.where(m)[0]
+    Wm[idx, M_['quads']] = band(t, .1, .92, .12) * sector(ph, .25, 1.75)
+    Wm[idx, M_['hams']] = band(t, .12, .88, .12) * sector(ph, np.pi - .2, 1.55)
+    Wm[idx, M_['adductors']] = band(t, .0, .55, .15) * sector(ph, np.pi / 2, .7)
+    Wm[idx, M_['hipflexors']] = band(t, -.1, .18, .1) * sector(ph, .2, 1.0)
+    Wm[idx, M_['glutes']] = np.maximum(Wm[idx, M_['glutes']], band(t, -.3, .1, .1) * sector(ph, np.pi - .4, 1.3))
+    # shin
+    m = np.char.startswith(dom, 'lowerleg') & np.char.endswith(dom, X); idx = np.where(m)[0]
+    t, ph = limb(m, H['lowerleg01.' + X], H['foot.' + X], np.array([0, 0, 1.]))
+    Wm[idx, M_['calves']] = band(t, .05, .62, .12) * sector(ph, np.pi, 1.7)
+    # upper arm (front of the arm is +z in the rest pose)
+    m = np.char.startswith(dom, 'upperarm') & np.char.endswith(dom, X); idx = np.where(m)[0]
+    t, ph = limb(m, H['upperarm01.' + X], H['lowerarm01.' + X], np.array([0, 0, 1.]))
+    Wm[idx, M_['biceps']] = band(t, .2, .9, .12) * sector(ph, 0, 1.5)
+    Wm[idx, M_['triceps']] = band(t, .1, .9, .12) * sector(ph, np.pi, 1.6)
+    Wm[idx, M_['delts']] = band(t, -.3, .3, .12)
+    m = (np.char.startswith(dom, 'shoulder01') | np.char.startswith(dom, 'clavicle')) & np.char.endswith(dom, X); idx = np.where(m)[0]
+    Wm[idx, M_['delts']] = np.clip((P0[idx, 0] * sg - .12) / .04, 0, 1)        # the outer cap, not the collarbone
+    # forearm
+    m = np.char.startswith(dom, 'lowerarm') & np.char.endswith(dom, X); idx = np.where(m)[0]
+    t, ph = limb(m, H['lowerarm01.' + X], H['wrist.' + X], np.array([0, 0, 1.]))
+    Wm[idx, M_['forearms']] = band(t, -.05, .8, .12)
+    # glute (pelvis bone)
+    m = np.char.startswith(dom, 'pelvis') & np.char.endswith(dom, X); idx = np.where(m)[0]
+    Wm[idx, M_['glutes']] = np.maximum(Wm[idx, M_['glutes']], np.clip((-(P0[idx, 2]) + .0) / .04 + .5, 0, 1))
+# trunk: height t from the hips (0) to the shoulders (1), angle round the body (0 front, pi back, pi/2 sides)
+hipY = (H['upperleg01.L'][1] + H['upperleg01.R'][1]) / 2; shY = (H['upperarm01.L'][1] + H['upperarm01.R'][1]) / 2
+trunk = np.isin(dom, ['root', 'spine05', 'spine04', 'spine03', 'spine02', 'spine01', 'neck01', 'neck02', 'neck03']) | np.char.startswith(dom, 'pelvis')
+idx = np.where(trunk)[0]; y = P0[idx, 1]; t = (y - hipY) / (shY - hipY)
+# centre of the body at each height: middle of the front and back skin
+zs = P0[idx, 2]
+hb = np.linspace(y.min(), y.max(), 60); zmid = np.array([(lambda z: (z.max() + z.min()) / 2 if len(z) else 0)(zs[np.abs(y - h) < .02]) for h in hb])
+zc = np.interp(y, hb, zmid); ph = np.arctan2(np.abs(P0[idx, 0]), P0[idx, 2] - zc)   # |x|: both sides the same
+ax_ = np.abs(P0[idx, 0])
+Wm[idx, M_['chest']] = band(t, .62, .95, .07) * sector(ph, 0, 1.2) * (ax_ < .19)
+Wm[idx, M_['abs']] = band(t, .12, .62, .06) * np.clip((.085 - ax_) / .03 + .5, 0, 1) * (ph < 1.0)
+Wm[idx, M_['obliques']] = band(t, .12, .6, .08) * sector(ph, 1.25, .5)
+Wm[idx, M_['serratus']] = band(t, .5, .78, .08) * sector(ph, 1.5, .35)
+Wm[idx, M_['lats']] = band(t, .35, .86, .1) * sector(ph, 2.3, .55)
+Wm[idx, M_['upperback']] = band(t, .66, 1.0, .08) * sector(ph, np.pi, 1.0)
+Wm[idx, M_['lowerback']] = band(t, .0, .45, .08) * sector(ph, np.pi, .45)
+Wm[idx, M_['glutes']] = np.maximum(Wm[idx, M_['glutes']], band(t, -.5, .05, .08) * sector(ph, np.pi, 1.1))
+Wm[idx, M_['traps']] = band(t, .85, 1.35, .1) * sector(ph, np.pi, 1.1) * (ax_ < .14)
+# clothing: shorts (both), top (female): 0/1 with soft edges
+Wc = np.zeros((nv, 4))
+legs = np.char.startswith(dom, 'upperleg'); yall = P0[:, 1]
+kneeY = (H['lowerleg01.L'][1] + H['lowerleg01.R'][1]) / 2
+Wc[:, 0] = band(yall, hipY + (kneeY - hipY) * .42, hipY + .11, .015) * (legs | trunk)      # shorts: mid-thigh to just above the hips
+Wc[idx, 1] = band(t, .6, .9, .03) * (ax_ < .2)                                                # top: covers the chest
+for _ in range(6): Wm = .5 * Wm + .5 * (Avg @ Wm); Wc = .6 * Wc + .4 * (Avg @ Wc)      # soften the edges along the skin
+MQ = np.clip(np.round(Wm * 255), 0, 255).astype(np.uint8); CQ = np.clip(np.round(Wc * 255), 0, 255).astype(np.uint8)
+for i, mn in enumerate(MUS): print(f'{mn:11s} {int((Wm[:, i] > .5).sum()):5d} points')
+
 # ---- GLB writer
 buf = bytearray(); views, accs = [], []
 def add(arr, ctype, comp, typ, norm=False, target=None, mm=False):
@@ -121,6 +196,8 @@ iW = add(wq.astype(np.uint8), None, 5121, 'VEC4', norm=True, target=34962)
 iMP = add((PF - PM).astype(np.float32), None, 5126, 'VEC3', mm=True, target=34962)
 iMN = add(pad4(i8(NF) - i8(NM)).astype(np.int8), None, 5120, 'VEC4', norm=True, target=34962)
 iIdx = add(tris.reshape(-1), None, 5123, 'SCALAR', target=34963)
+iMus = [add(MQ[:, 4 * k:4 * k + 4].copy(), None, 5121, 'VEC4', norm=True, target=34962) for k in range(5)]
+iCl = add(CQ, None, 5121, 'VEC4', norm=True, target=34962)
 
 nodes = [dict(name='body', mesh=0, skin=0)]
 def node_for(b, H):
@@ -140,11 +217,11 @@ nm = lambda b: b.replace('.', '_') if b else None   # three.js drops dots from n
 meta = dict(bones=[nm(b) for b in order], parents=[nm(parent_of(b)) for b in order],
             male=dict(head={nm(b): (hm[b] * S - [0, offM * S, 0]).round(4).tolist() for b in order}, tail={nm(b): (tm[b] * S - [0, offM * S, 0]).round(4).tolist() for b in order}),
             female=dict(head={nm(b): (hf[b] * S - [0, offF * S, 0]).round(4).tolist() for b in order}, tail={nm(b): (tf[b] * S - [0, offF * S, 0]).round(4).tolist() for b in order}),
-            height=dict(male=float(PM[:, 1].max()), female=float(PF[:, 1].max())), source='MakeHuman CC0 base mesh hm08, default skeleton and weights')
+            muscles=MUS, height=dict(male=float(PM[:, 1].max()), female=float(PF[:, 1].max())), source='MakeHuman CC0 base mesh hm08, default skeleton and weights')
 g = dict(asset=dict(version='2.0', generator='MuscleSire body prep', copyright='CC0 (MakeHuman)'),
          extensionsUsed=['KHR_mesh_quantization'], extensionsRequired=['KHR_mesh_quantization'],
          scene=0, scenes=[dict(nodes=[0, 1 + bi['root']])], nodes=nodes,
-         meshes=[dict(name='body', primitives=[dict(attributes=dict(POSITION=iPos, NORMAL=iNrm, JOINTS_0=iJ, WEIGHTS_0=iW), indices=iIdx,
+         meshes=[dict(name='body', primitives=[dict(attributes=dict(POSITION=iPos, NORMAL=iNrm, JOINTS_0=iJ, WEIGHTS_0=iW, **{f'_MUS{k}': iMus[k] for k in range(5)}, _CLOTH=iCl), indices=iIdx,
                       targets=[dict(POSITION=iMP, NORMAL=iMN)])], weights=[0], extras=dict(targetNames=['female']))],
          skins=[dict(joints=[1 + bi[b] for b in order], inverseBindMatrices=iIBM, skeleton=1 + bi['root'])],
          accessors=accs, bufferViews=views, buffers=[dict(byteLength=0)], extras=meta)

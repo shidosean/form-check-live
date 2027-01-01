@@ -40,6 +40,8 @@ export async function loadBody(url) {
   geo.setAttribute('position', attr(pr.attributes.POSITION)); geo.setAttribute('normal', attr(pr.attributes.NORMAL));
   geo.setAttribute('skinIndex', attr(pr.attributes.JOINTS_0)); geo.setAttribute('skinWeight', attr(pr.attributes.WEIGHTS_0));
   geo.setIndex(attr(pr.indices));
+  for (let k = 0; k < 5; k++) if (pr.attributes['_MUS' + k] != null) geo.setAttribute('mus' + k, attr(pr.attributes['_MUS' + k]));   // muscle maps
+  if (pr.attributes._CLOTH != null) geo.setAttribute('cloth', attr(pr.attributes._CLOTH));                                         // top and shorts
   geo.morphAttributes.position = [attr(pr.targets[0].POSITION)]; geo.morphAttributes.normal = [attr(pr.targets[0].NORMAL)];
   geo.morphTargetsRelative = true;
   const meta = g.extras, bones = {}, list = meta.bones.map(b => { const bone = new THREE.Bone(); bone.name = b; bones[b] = bone; return bone; });
@@ -96,7 +98,9 @@ export function poseBody(body, Japp, opts = {}) {
   const Wt = frameRot(up0, side0, up, side);
   // lower back: the pelvis leans a little less than the trunk and the spine rounds to make up the rest
   const upW = up.clone().normalize(), leanQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), upW);
-  const back = new THREE.Quaternion().slerp(leanQ, LUMBAR).invert();
+  // only round the back when upright or bent over (chest facing forward or down), never lying face up or leaning back
+  const chestFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(Wt), lumbK = LUMBAR * Math.max(0, Math.min(1, 1 - chestFwd.y * 2.5));
+  const back = new THREE.Quaternion().slerp(leanQ, lumbK).invert();
   W.root = back.clone().multiply(Wt); P.root = J.pelvis.clone().sub(hipC0.clone().sub(rest('root')).applyQuaternion(W.root));
   if (opts.dy) P.root.y += opts.dy;              // lifts or lowers the whole body onto the floor (measured on the skin)
   // feet on the floor: settle each foot by its own skin (opts.flift), and if a leg is too short to reach its foot, drop the hips
@@ -107,7 +111,7 @@ export function poseBody(body, Japp, opts = {}) {
       const len = (rest('lowerleg01_' + X).distanceTo(rest('upperleg01_' + X)) + rest('foot_' + X).distanceTo(rest('lowerleg01_' + X))) * .985;
       const d = hip.distanceTo(J['ankle' + s]); if (d > len) drop = Math.max(drop, d - len); }
     P.root.y -= drop; }
-  const lumb = new THREE.Quaternion().slerp(leanQ, LUMBAR / 5);
+  const lumb = new THREE.Quaternion().slerp(leanQ, lumbK / 5);
   // shoulders can twist against the hips (windmill, halo): spread it over the five spine bones
   const upN = up.clone().normalize(), hs = perp(side, upN), ss = perp(J.sh2.clone().sub(J.sh), upN);
   const twist = Math.atan2(new THREE.Vector3().crossVectors(hs, ss).dot(upN), hs.dot(ss));

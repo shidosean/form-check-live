@@ -86,6 +86,15 @@ Progress
   every hand within 3 cm of its grip, every pad in contact. Weights move at most 8 cm to reach the
   shorter new arms. Check scripts: body/mh_*.py (run against the branch on port 8771 with ?mh=1).
   At changeover: bump WF_VER in figure.js (cached weight fixes were made for the old body).
-- [ ] Part 4
+- [x] Part 4 (2 Jan 2027): body.glb now carries 18 muscle maps (_MUS0.._MUS4, the app's muscle names:
+  quads, hams, adductors, hipflexors, calves, biceps, triceps, delts, forearms, chest, abs, obliques,
+  lats, upperback, lowerback, glutes, serratus, traps) painted in the rest pose by bone region, height
+  and angle round the limb or trunk, softened over the skin; and clothing maps (_CLOTH: shorts for
+  both, sports top for the female). body3d: mhSkinMat (same red-orange blended glow as the old body,
+  a little through the shorts), mhMuscles sets it from the exercise's muscle list, mhHair adds her
+  hair cap and ponytail on the head bone. Labels come from the app's joints, unchanged.
+  Also fixed: the lower back only rounds upright or bent over (chest facing forward/down), so lying
+  face-up moves (bench press, skull crusher) lie flat instead of bridging.
+  All five checks rerun after: floor 0, floating 0, equipment 0, weights 0, hands within 3 cm, pads touching.
 - [ ] Part 5
 - [ ] Part 6
