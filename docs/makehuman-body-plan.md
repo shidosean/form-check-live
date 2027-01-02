@@ -96,5 +96,18 @@ Progress
   Also fixed: the lower back only rounds upright or bent over (chest facing forward/down), so lying
   face-up moves (bench press, skull crusher) lie flat instead of bridging.
   All five checks rerun after: floor 0, floating 0, equipment 0, weights 0, hands within 3 cm, pads touching.
+- Body-shape pass (2 Jan 2027, after review "a few funny body shapes"):
+  - Skinning is now a 50/50 blend of dual quaternion and linear skinning (mhpose dqsPatch, updateDQ,
+    skinVertex for the CPU checks). Straight-line skinning alone squashed armpits and knees; dual
+    quaternion alone bulged shoulders. The blend fixes both.
+  - Sit-bone helper bones (glute_L/R, 7 cm below and 6 cm behind each hip joint) carry 75% of the
+    lower bum's thigh weight and turn 70% with the thigh, so the bum no longer balloons and droops in
+    squats, deadlifts and goblet squats. Zone edge blended over the skin (10 passes).
+  - Crunch: new 'head' grip, hands beside the ears, elbows out wide, fingers round the back of the head.
+  - Kettlebells get 1.2 cm extra clearance on the new body (they follow the real hand between samples).
+  All checks rerun: floor 0, floating 0, equipment 0, weights 0, hands within 3 cm, pads touching.
+  For part 6 (performance): the skin is measured on the processor in every pass of mhPose (13,380
+  points, up to 9 passes per frame). Precompute the corrections per exercise, body and point in the
+  rep (like the weight fixes, cached), and measure on every 3rd point except the hands.
 - [ ] Part 5
 - [ ] Part 6

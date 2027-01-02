@@ -19,14 +19,75 @@ const FLOOR_IDS = new Set(['pushup', 'plank', 'mountain-climber', 'bench-dip', '
 export function gripFor(ex) {
   if (!ex) return null; const id = ex.id, t = new Set((ex.props || []).map(p => p.t));
   if (FLOOR_IDS.has(id)) return 'floor';
+  if (id === 'crunch') return 'head';
   if (UNDER.has(id)) return 'under';
   if (NEUTRAL.has(id)) return 'neutral';
   if (t.has('bar') || t.has('pullbar') || t.has('db') || t.has('kb') || t.has('handle') || t.has('cable')) return 'over';
   return null;
 }
 export let LUMBAR = .25; export const setLumbar = v => { LUMBAR = v; };
+export let DQ_MIX = .5; export const setDqMix = (body, v) => { DQ_MIX = v; if (body) body.dqMixU.value = v; };
+export let GLUTE_K = .7;
+export let CLAV_K = .12, SCAP_K = .18; export const setShoulderK = (c, sc) => { CLAV_K = c; SCAP_K = sc; }; export const setGluteK = v => { GLUTE_K = v; };
 export let HIP_K = .4; export const setHipK = v => { HIP_K = v; };
 export let CURL_SIGN = 1; export const setCurlSign = v => { CURL_SIGN = v; };                             // app side -> MakeHuman side
+
+// ---------- dual quaternion skinning: bends the skin round each joint and keeps its volume
+// (straight-line blending squashes or balloons flesh at big bends: shoulders overhead, deep squats)
+export function dqsPatch(sh, body) {
+  const n = body.meta.bones.length;
+  sh.uniforms.dqA = { value: body.dqA }; sh.uniforms.dqB = { value: body.dqB }; sh.uniforms.dqMix = body.dqMixU;
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', `#include <common>\nuniform vec4 dqA[${n}]; uniform vec4 dqB[${n}]; uniform float dqMix;`)
+    .replace('#include <skinbase_vertex>', `#include <skinbase_vertex>
+      vec4 qa0 = dqA[int(skinIndex.x)], qb0 = dqB[int(skinIndex.x)], qa1 = dqA[int(skinIndex.y)], qb1 = dqB[int(skinIndex.y)];
+      vec4 qa2 = dqA[int(skinIndex.z)], qb2 = dqB[int(skinIndex.z)], qa3 = dqA[int(skinIndex.w)], qb3 = dqB[int(skinIndex.w)];
+      if (dot(qa0, qa1) < 0.) { qa1 = -qa1; qb1 = -qb1; } if (dot(qa0, qa2) < 0.) { qa2 = -qa2; qb2 = -qb2; } if (dot(qa0, qa3) < 0.) { qa3 = -qa3; qb3 = -qb3; }
+      vec4 dA = qa0 * skinWeight.x + qa1 * skinWeight.y + qa2 * skinWeight.z + qa3 * skinWeight.w;
+      vec4 dB = qb0 * skinWeight.x + qb1 * skinWeight.y + qb2 * skinWeight.z + qb3 * skinWeight.w;
+      float dL = length(dA); dA /= dL; dB /= dL;`)
+    .replace('#include <skinnormal_vertex>', `
+      mat4 lbM = skinWeight.x * boneMatX + skinWeight.y * boneMatY + skinWeight.z * boneMatZ + skinWeight.w * boneMatW; lbM = bindMatrixInverse * lbM * bindMatrix;
+      vec3 nL = (lbM * vec4(objectNormal, 0.)).xyz, nD = objectNormal + 2.0 * cross(dA.xyz, cross(dA.xyz, objectNormal) + dA.w * objectNormal);
+      objectNormal = normalize(mix(nL, nD, dqMix));`)
+    .replace('#include <skinning_vertex>', `
+      vec3 pD = transformed + 2.0 * cross(dA.xyz, cross(dA.xyz, transformed) + dA.w * transformed) + 2.0 * (dA.w * dB.xyz - dB.w * dA.xyz + cross(dA.xyz, dB.xyz));
+      vec3 pL = (lbM * vec4(transformed, 1.)).xyz;
+      transformed = mix(pL, pD, dqMix);`);
+}
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _t = new THREE.Vector3(), _s = new THREE.Vector3();
+export function updateDQ(body) {
+  const mesh = body.mesh, sk = mesh.skeleton;
+  sk.bones.forEach((bone, i) => {
+    _m.multiplyMatrices(mesh.bindMatrixInverse, bone.matrixWorld).multiply(sk.boneInverses[i]).multiply(mesh.bindMatrix);
+    body.skM[i].copy(_m); _m.decompose(_t, _q, _s);
+    body.dqA[i].set(_q.x, _q.y, _q.z, _q.w);
+    // dual part = 0.5 * (t, 0) * q
+    body.dqB[i].set(.5 * (_t.x * _q.w + _t.y * _q.z - _t.z * _q.y), .5 * (-_t.x * _q.z + _t.y * _q.w + _t.z * _q.x),
+                    .5 * (_t.x * _q.y - _t.y * _q.x + _t.z * _q.w), -.5 * (_t.x * _q.x + _t.y * _q.y + _t.z * _q.z));
+  });
+}
+// the same skinning on the CPU (for the checks), vertex i, into v (mesh space)
+export function skinVertex(body, i, v) {
+  const g = body.mesh.geometry, pos = g.attributes.position, mp = g.morphAttributes.position[0], si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  const f = body.mesh.morphTargetInfluences[0] || 0;
+  let px = pos.getX(i) + f * mp.getX(i), py = pos.getY(i) + f * mp.getY(i), pz = pos.getZ(i) + f * mp.getZ(i);
+  const A = [0, 0, 0, 0], B = [0, 0, 0, 0]; let a0 = null;
+  for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (!w) continue; const j = si.getComponent(i, k), qa = body.dqA[j], qb = body.dqB[j];
+    let sgn = 1; if (a0) { if (a0.x * qa.x + a0.y * qa.y + a0.z * qa.z + a0.w * qa.w < 0) sgn = -1; } else a0 = qa;
+    const ws = w * sgn; A[0] += qa.x * ws; A[1] += qa.y * ws; A[2] += qa.z * ws; A[3] += qa.w * ws; B[0] += qb.x * ws; B[1] += qb.y * ws; B[2] += qb.z * ws; B[3] += qb.w * ws; }
+  const L = Math.hypot(A[0], A[1], A[2], A[3]); for (let k = 0; k < 4; k++) { A[k] /= L; B[k] /= L; }
+  const [x, y, z, w] = A;
+  // p + 2 a x (a x p + w p)
+  const cx = y * pz - z * py + w * px, cy = z * px - x * pz + w * py, cz = x * py - y * px + w * pz;
+  const rx = px + 2 * (y * cz - z * cy), ry = py + 2 * (z * cx - x * cz), rz = pz + 2 * (x * cy - y * cx);
+  const tx = 2 * (w * B[0] - B[3] * x + (y * B[2] - z * B[1])), ty = 2 * (w * B[1] - B[3] * y + (z * B[0] - x * B[2])), tz = 2 * (w * B[2] - B[3] * z + (x * B[1] - y * B[0]));
+  const k = body.dqMixU.value; if (k >= 1) return v.set(rx + tx, ry + ty, rz + tz);
+  let lx = 0, ly = 0, lz = 0;
+  for (let q = 0; q < 4; q++) { const w = sw.getComponent(i, q); if (!w) continue; const e = body.skM[si.getComponent(i, q)].elements;
+    lx += w * (e[0] * px + e[4] * py + e[8] * pz + e[12]); ly += w * (e[1] * px + e[5] * py + e[9] * pz + e[13]); lz += w * (e[2] * px + e[6] * py + e[10] * pz + e[14]); }
+  return v.set(lx + (rx + tx - lx) * k, ly + (ry + ty - ly) * k, lz + (rz + tz - lz) * k);
+}
 
 // read body.glb ourselves (it is our own simple file), so no extra loader library is needed
 export async function loadBody(url) {
@@ -51,8 +112,9 @@ export async function loadBody(url) {
   const skel = new THREE.Skeleton(list), root = bones[meta.bones[meta.parents.indexOf(null)]];
   const group = new THREE.Group(), inner = new THREE.Group(); inner.add(root, mesh); group.add(inner); group.rotation.y = Math.PI / 2;
   mesh.bind(skel);
-  const body = { group, mesh, bones, meta, sex: null };
-  setSex(body, 'm');
+  const body = { group, mesh, bones, meta, sex: null, dqA: list.map(() => new THREE.Vector4(0, 0, 0, 1)), dqB: list.map(() => new THREE.Vector4()), skM: list.map(() => new THREE.Matrix4()), dqMixU: { value: DQ_MIX } };
+  mesh.material.onBeforeCompile = sh => dqsPatch(sh, body); mesh.material.customProgramCacheKey = () => 'mh-dqs';
+  setSex(body, 'm'); updateDQ(body);
   return body;
 }
 
@@ -161,8 +223,8 @@ export function poseBody(body, Japp, opts = {}) {
     const toHand = new THREE.Quaternion().setFromUnitVectors(armRest, handT.clone().sub(P[ua]).normalize());
     let extra = 0;
     for (let it = 0; it < 6; it++) {
-      const qc = new THREE.Quaternion().slerp(full, .12 * lift).multiply(new THREE.Quaternion().slerp(toHand, extra * .4));
-      const qs = new THREE.Quaternion().slerp(full, .18 * lift).multiply(new THREE.Quaternion().slerp(toHand, extra * .6));
+      const qc = new THREE.Quaternion().slerp(full, CLAV_K * lift).multiply(new THREE.Quaternion().slerp(toHand, extra * .4));
+      const qs = new THREE.Quaternion().slerp(full, SCAP_K * lift).multiply(new THREE.Quaternion().slerp(toHand, extra * .6));
       W[cl] = qc.clone().multiply(W.spine01);
       place(so); W[so] = qs.clone().multiply(W[cl]);
       place(ua);
@@ -174,9 +236,16 @@ export function poseBody(body, Japp, opts = {}) {
     // flat hand (push-up, plank, bench dip): palm on the surface, fingers forward, wrist just behind and above the hand point
     const flat = opts.grip === 'floor', fwdH = new THREE.Vector3(0, 0, 1).applyQuaternion(W.root); fwdH.y = 0; fwdH.normalize();
     const wristT = flat ? J['hand' + s].clone().sub(fwdH.clone().multiplyScalar(.06)).add(new THREE.Vector3(0, .03, 0)) : J['hand' + s].clone().sub(fore.multiplyScalar(GRIP));
+    if (opts.grip === 'head') {   // hands at the head: the wrist goes beside this body's own ear
+      const hu = new THREE.Vector3(0, 1, 0).applyQuaternion(W.head), hf = new THREE.Vector3(0, 0, 1).applyQuaternion(W.head);
+      const hs = rest(ua).clone().sub(rest('upperarm01_' + (X === 'L' ? 'R' : 'L'))).applyQuaternion(W.head).normalize();
+      wristT.copy(P.head).addScaledVector(hu, .02).addScaledVector(hs, .1).addScaledVector(hf, -.01);
+    }
     if (opts.lift && opts.lift[s]) wristT.y += opts.lift[s];
     if (opts.hoff && opts.hoff[s]) wristT.add(toMH(opts.hoff[s]));   // measured on the skin: puts the middle of the fist on the handle
-    const qf = limb(ua, 'lowerarm01_' + X, 'wrist_' + X, 'upperarm02_' + X, 'lowerarm02_' + X, wristT, J['elbow' + s]);
+    let elbowPole = J['elbow' + s];
+    if (opts.grip === 'head') { const out = rest(ua).clone().sub(rest('upperarm01_' + (X === 'L' ? 'R' : 'L'))).applyQuaternion(W.spine01).normalize(); elbowPole = P[ua].clone().addScaledVector(out, .4); }   // elbows out wide
+    const qf = limb(ua, 'lowerarm01_' + X, 'wrist_' + X, 'upperarm02_' + X, 'lowerarm02_' + X, wristT, elbowPole);
     W['wrist_' + X] = qf.clone();
     // grip: roll the forearm so the palm faces the right way (most of the turn in the lower forearm, like a real one)
     const g = opts.grip;
@@ -186,12 +255,17 @@ export function poseBody(body, Japp, opts = {}) {
       const across = rest('finger5-1_' + X).clone().sub(rest('finger2-1_' + X)).applyQuaternion(W[wr]);
       const other = X === 'L' ? 'R' : 'L', outward = rest(ua).clone().sub(rest('upperarm01_' + other)).applyQuaternion(W.spine01).normalize();
       const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(W.spine01), upb = new THREE.Vector3(0, 1, 0).applyQuaternion(W.spine01);
-      let want = g === 'under' ? outward.clone().negate() : g === 'neutral' ? fwd.clone().add(upb).negate() : outward.clone();
+      let want = g === 'head' ? outward.clone().negate() : g === 'under' ? outward.clone().negate() : g === 'neutral' ? fwd.clone().add(upb).negate() : outward.clone();
       const c = perp(across, f), d = perp(want, f);
       if (c.lengthSq() > .5 && d.lengthSq() > .5) {
         let th = Math.atan2(new THREE.Vector3().crossVectors(c, d).dot(f), c.dot(d));
         const r1 = new THREE.Quaternion().setFromAxisAngle(f, th / 3), r = new THREE.Quaternion().setFromAxisAngle(f, th);
         W[la1] = r1.clone().multiply(W[la1]); place(la2); W[la2] = r.clone().multiply(W[la2]); place(wr); W[wr] = r.clone().multiply(W[wr]);
+      }
+      if (g === 'head') {   // hands lightly at the sides of the head: fingers back toward the ears, palms in
+        const fing = rest('finger3-1_' + X).clone().sub(rest('wrist_' + X)), acr = rest('finger5-1_' + X).clone().sub(rest('finger2-1_' + X));
+        const fb = new THREE.Vector3(0, 0, 1).applyQuaternion(W.head).negate().add(new THREE.Vector3(0, 1, 0).applyQuaternion(W.head).multiplyScalar(.35));
+        W[wr] = frameRot(fing, acr, fb, new THREE.Vector3(0, 1, 0).applyQuaternion(W.head).negate());
       }
       if (g === 'floor') {   // bend the wrist back so the hand lies flat
         const fing = rest('finger3-1_' + X).clone().sub(rest('wrist_' + X)), acr = rest('finger5-1_' + X).clone().sub(rest('finger2-1_' + X));
@@ -212,6 +286,8 @@ export function poseBody(body, Japp, opts = {}) {
     W[pv] = new THREE.Quaternion().slerp(thighTurn, HIP_K).multiply(W.root); place(ul);
     P[ul] = hipAt; moved.add(ul);                       // the glute turns, the hip joint stays where it was
     limb(ul, ...args);
+    // sit-bone helper: the lower bum turns about halfway with the thigh, round the sit bone
+    const gl = 'glute_' + X; if (bones[gl]) { place(gl); W[gl] = new THREE.Quaternion().slerp(W[ul].clone().multiply(W[pv].clone().invert()), GLUTE_K).multiply(W[pv]); }
     // foot: point the toes where the app's toe is, keeping the sole flat to the shin's turn
     const f = 'foot_' + X, t = 'toe1-1_' + X;
     const fr = rest(t).clone().sub(rest(f)), want = J['toe' + s].clone().sub(P[f]);
@@ -225,7 +301,7 @@ export function poseBody(body, Japp, opts = {}) {
     const ax = across.applyQuaternion(W['wrist_' + X]).multiplyScalar(X === 'L' ? 1 : -1).multiplyScalar(CURL_SIGN);
     for (let f = 1; f <= 5; f++) for (let j = 1; j <= 3; j++) {
       const b = `finger${f}-${j}_${X}`; if (!bones[b]) continue; place(b);
-      const gc = opts.grip === 'floor' ? .25 : opts.grip ? 2.5 : 1, ang = (f === 1 ? [.3, .35, .3] : [.35, .45, .35])[j - 1] * gc * (f === 1 && opts.grip && opts.grip !== 'floor' ? .9 : 1);
+      const gc = opts.grip === 'floor' ? .25 : opts.grip === 'head' ? .8 : opts.grip ? 2.5 : 1, ang = (f === 1 ? [.3, .35, .3] : [.35, .45, .35])[j - 1] * gc * (f === 1 && opts.grip && opts.grip !== 'floor' && opts.grip !== 'head' ? .9 : 1);
       W[b] = new THREE.Quaternion().setFromAxisAngle(ax, ang).multiply(W[parent[b]]);
     }
   }
@@ -240,6 +316,6 @@ export function poseBody(body, Japp, opts = {}) {
     if (p && moved.has(b)) bone.position.copy(P[b].clone().sub(P[p]).applyQuaternion(W[p].clone().invert()));
     else if (p) bone.position.copy(H0[b]).sub(H0[p]);
   }
-  body.group.updateMatrixWorld(true);
+  body.group.updateMatrixWorld(true); updateDQ(body);
   return { P, J };
 }

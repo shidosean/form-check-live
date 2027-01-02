@@ -48,15 +48,21 @@ def kept(b):
 order = []                                           # parents before children
 def visit(b):
     if b in order: return
-    p = B[b]['parent']
+    p = B[b]['parent'] if b in B else None
     if p: visit(kept(p))
     order.append(b)
 for b in sorted(KEEP): visit(b)
+GLUTE = ['glute.L', 'glute.R']            # helper bones at the sit bones (not in MakeHuman's skeleton)
+order += GLUTE
 bi = {b: i for i, b in enumerate(order)}
 def parent_of(b):
+    if b in GLUTE: return 'pelvis.' + b[-1]
     p = B[b]['parent']; return kept(p) if p else None
 def joints_at(v):
-    return {b: v[JO[B[b]['head']]].mean(0) for b in order}, {b: v[JO[B[b]['tail']]].mean(0) for b in order}
+    H = {b: v[JO[B[b]['head']]].mean(0) for b in order if b not in GLUTE}, {b: v[JO[B[b]['tail']]].mean(0) for b in order if b not in GLUTE}
+    for g in GLUTE:   # sit bone: 7 cm below and 6 cm behind the hip joint
+        hip = H[0]['upperleg01.' + g[-1]]; H[0][g] = hip + np.array([0, -.7, -.6]); H[1][g] = H[0][g] + np.array([0, -.5, 0])
+    return H
 
 W = json.load(open(D + 'rigs/default_weights.mhw'))['weights']
 nv = len(used); acc = np.zeros((nv, len(order)))
@@ -71,6 +77,20 @@ E2 = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]).astype(
 A = sp.coo_matrix((np.ones(len(E2) * 2), (np.r_[E2[:, 0], E2[:, 1]], np.r_[E2[:, 1], E2[:, 0]])), shape=(nv, nv)).tocsr(); A.data[:] = 1
 Dn = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)); Avg = Dn @ A
 for _ in range(SMOOTH): acc = .5 * acc + .5 * (Avg @ acc)
+# the lower bum: most of its thigh weight moves to the glute helper (it turns about the sit bone, not the hip joint)
+Pr = VM[used] * .1   # metres
+for X in ('L', 'R'):
+    hip = VM[JO[B['upperleg01.' + X]['head']]].mean(0) * .1; sg = 1 if X == 'L' else -1
+    rel = Pr - hip; back = np.clip((-rel[:, 2] - .0) / .03, 0, 1)
+    hgt = np.clip((rel[:, 1] + .24) / .05, 0, 1) * np.clip((.06 - rel[:, 1]) / .05, 0, 1)
+    side = np.clip((rel[:, 0] * sg + .11) / .04, 0, 1) * np.clip((.1 - rel[:, 0] * sg) / .04, 0, 1)
+    f = .75 * back * hgt * side
+    for _ in range(10): f = .5 * f + .5 * (Avg @ f)          # blend the edge of the helper's zone along the skin
+    th = [bi[b] for b in order if b.startswith('upperleg') and b.endswith(X)]
+    moved = acc[:, th].sum(1) * f
+    for k in th: acc[:, k] *= (1 - f)
+    acc[:, bi['glute.' + X]] += moved
+    print('glute', X, 'points', int((f > .3).sum()))
 top = np.argsort(-acc, 1)[:, :4]; tw = np.take_along_axis(acc, top, 1)
 tw[tw < .01] = 0; tw = tw / np.maximum(tw.sum(1, keepdims=True), 1e-9)
 assert (tw.sum(1) > .99).all(), 'vertex with no bone'

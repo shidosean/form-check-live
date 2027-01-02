@@ -4,7 +4,7 @@
 <script type="module" src="../js/body3d.mjs?v=7"></script>
 <script src="../js/figure.js?v=14"></script>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js'; import { loadBody, setSex, poseBody, setCurlSign, setHipK, setLumbar } from './mhpose.js'; { const u = new URLSearchParams(location.search); setCurlSign(+(u.get('cs') || 1)); if (u.get('hk')) setHipK(+u.get('hk')); if (u.get('lb')) setLumbar(+u.get('lb')); }
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js'; import { loadBody, setSex, poseBody, setCurlSign, setHipK, setLumbar, setGluteK, setShoulderK, setDqMix } from './mhpose.js'; { const u = new URLSearchParams(location.search); setCurlSign(+(u.get('cs') || 1)); if (u.get('hk')) setHipK(+u.get('hk')); if (u.get('lb')) setLumbar(+u.get('lb')); if (u.get('gk')) setGluteK(+u.get('gk')); if (u.get('shk')) setShoulderK(...u.get('shk').split(',').map(Number)); }
 const q = new URLSearchParams(location.search), mix = +(q.get('mix') || .5), sex = q.get('sex') || 'm', side = q.get('view') === 'side';
 const from = +(q.get('from') || 0), n = +(q.get('n') || 24), COLS = 6, CW = 260, CH = 330;
 while (!window.Body3D) await new Promise(r => setTimeout(r, 50));
@@ -16,7 +16,7 @@ const rows = Math.ceil(list.length / COLS), R = new THREE.WebGLRenderer({ canvas
 R.setSize(COLS * CW, rows * CH); R.setClearColor(0x15181d); R.setScissorTest(true);
 const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x333340, 1.5));
 const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(3, 5, 4); sc.add(dl);
-const body = await loadBody('body.glb'); setSex(body, sex); sc.add(body.group);
+const body = await loadBody('body.glb'); if (q.get('dq')) setDqMix(body, +q.get('dq')); setSex(body, sex); sc.add(body.group);
 
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: 0x23272e })); floor.rotation.x = -Math.PI / 2; sc.add(floor);
 const mk = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(.025), new THREE.MeshBasicMaterial({ color: 0xff4020 })); sc.add(m); return m; });
@@ -27,7 +27,10 @@ list.forEach((ex, i) => {
   poseBody(body, J);
   mk[0].position.set(...J.hand); mk[1].position.set(...J.hand2);
   const cx = (J.pelvis[0] + J.chest[0]) / 2, top = Math.max(J.head[1], J.hand[1], J.hand2[1]) + .12, cy = top / 2;
-  const zoom = q.get('zoom'); if (zoom) { const hy = J.pelvis[1]; cam.position.set(J.pelvis[0] + (zoom === 'back' ? -1.1 : zoom === 'side' ? 0 : .8), hy + .15, zoom === 'side' ? 1.2 : .9); cam.lookAt(J.pelvis[0], hy - .05, 0); }
+  const focus = q.get('focus');
+  if (focus) { const p = J[focus] || J.pelvis, az = +(q.get('az') || 40) * Math.PI / 180, dd = +(q.get('dist') || .75);
+    cam.position.set(p[0] + Math.cos(az) * dd, p[1] + .12, p[2] + Math.sin(az) * dd); cam.lookAt(p[0], p[1], p[2]); }
+  else if (zoom) { const hy = J.pelvis[1]; cam.position.set(J.pelvis[0] + (zoom === 'back' ? -1.1 : zoom === 'side' ? 0 : .8), hy + .15, zoom === 'side' ? 1.2 : .9); cam.lookAt(J.pelvis[0], hy - .05, 0); }
   else { const dd = 1.5 + top * 1.1; if (side) cam.position.set(cx, cy + .1, dd * 1.25); else cam.position.set(cx + dd * .8, cy + .6, dd * .9);
   cam.lookAt(cx, cy, 0); }
   const x = (i % COLS) * CW, y = (rows - 1 - Math.floor(i / COLS)) * CH;

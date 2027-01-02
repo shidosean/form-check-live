@@ -435,7 +435,7 @@ function weightFix(spec) { curEx = spec.ex;
       let best = null;
       for (const u of DIRS) { if (shs[0].floor && u.y < -.1) continue; if (shs[0].hands.length === 2 && Math.abs(u.z) > .01) continue;   /* held in both hands: never slide sideways (the arms would cross) */
         const d = sweep(u); if (!best || d < best[1]) best = [u, d]; }
-      if (best && best[1] < .3) { const mv = best[0].clone().multiplyScalar(best[1] + .004); shs.forEach(sh => { sh.c.add(mv); sh.done = true; }); for (const hn of shs[0].hands) total[hn] = (total[hn] || V()).add(mv); }
+      if (best && best[1] < .3) { const mv = best[0].clone().multiplyScalar(best[1] + (mh ? .012 : .004));   /* new body: a little more room, the bell follows the real hand between samples */ shs.forEach(sh => { sh.c.add(mv); sh.done = true; }); for (const hn of shs[0].hands) total[hn] = (total[hn] || V()).add(mv); }
     }
   }
   if (!shapes.length) return total;
@@ -644,7 +644,7 @@ function mhPartsInit() {
     if (b === 'head' || b.startsWith('neck')) part = b === 'head' ? 'head' : 'neck';
     else if (s === null) part = 'torso';
     else { const X = b.slice(-1);
-      if (b.startsWith('pelvis')) part = 'hipB' + s;
+      if (b.startsWith('pelvis') || b.startsWith('glute')) part = 'hipB' + s;
       else if (b.startsWith('clavicle') || b.startsWith('shoulder')) part = 'delt' + s;
       else if (b.startsWith('upperarm')) part = near(rest, 'lowerarm01_' + X, .05) ? 'elbow' + s : 'upper' + s;
       else if (b.startsWith('lowerarm')) part = near(rest, 'lowerarm01_' + X, .04) ? 'elbow' + s : near(rest, 'wrist_' + X, .035) ? 'wrist' + s : 'fore' + s;
@@ -663,7 +663,7 @@ function mhSkin() {
   const mesh = mh.b.mesh, v = new Vector3(), low = {};
   for (const [k, m] of Object.entries(mh.parts)) {
     const a = m.geometry.attributes.position, idx = m.userData.idx; let lo = 1e9;
-    for (let j = 0; j < idx.length; j++) { mesh.getVertexPosition(idx[j], v); v.applyMatrix4(mesh.matrixWorld); a.setXYZ(j, v.x, v.y, v.z); if (v.y < lo) lo = v.y; }
+    for (let j = 0; j < idx.length; j++) { mh.M.skinVertex(mh.b, idx[j], v); v.applyMatrix4(mesh.matrixWorld); a.setXYZ(j, v.x, v.y, v.z); if (v.y < lo) lo = v.y; }
     a.needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); low[k] = lo;
   }
   return low;
@@ -703,7 +703,7 @@ function mhPose(J) {
   const handK = k => /^(hand|wrist)/.test(k), minOf = f => Math.min(...Object.entries(low).filter(([k]) => f(k)).map(([, y]) => y));
   let dy = 0; const lift = { '': 0, '2': 0 }, flift = { '': 0, '2': 0 }, hoff = {};
   let best = null, lastOpts = { grip };
-  const holds = grip && grip !== 'floor', sup = !onFloor(curEx) && supportsOf(curEx).length > 0, fixedGrip = (curEx && (curEx.props || []).some(q => q.t === 'pullbar' || q.t === 'rail')), rail = !!(curEx && (curEx.props || []).some(q => q.t === 'rail'));
+  const holds = grip && grip !== 'floor' && grip !== 'head', sup = !onFloor(curEx) && supportsOf(curEx).length > 0, fixedGrip = (curEx && (curEx.props || []).some(q => q.t === 'pullbar' || q.t === 'rail')), rail = !!(curEx && (curEx.props || []).some(q => q.t === 'rail'));
   const lying = onFloor(curEx) && Math.min(J.pelvis[1], J.chest[1]) < .16;   // back, hips or shoulders resting on the floor (a push-up is held up by the hands)
   for (let it = 0; it < 9; it++) {
     let d = 0, more = false;
@@ -746,6 +746,7 @@ function rOf(J, h) { const r = mh && mhResid.get(J); if (!r) return V(); if (h =
 function mhSkinMat() {
   const m = new MeshPhysicalMaterial(SKIN), u = m.userData; u.m = [0, 1, 2, 3, 4].map(() => new Vector4()); u.cl = new Vector4(1, 0, 0, 0);
   m.onBeforeCompile = sh => {
+    mh.M.dqsPatch(sh, mh.b);
     u.m.forEach((v, k) => { sh.uniforms['uM' + k] = { value: v }; }); sh.uniforms.uCl = { value: u.cl };
     const dec = [0, 1, 2, 3, 4].map(k => `attribute vec4 mus${k}; varying vec4 vM${k};`).join('\n');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + dec + '\nattribute vec4 cloth; varying vec4 vCl;')
@@ -792,7 +793,7 @@ function probeContact(spec) {
   if (!init() || !mh) return null; curEx = spec.ex; useBody(spec.sex);
   pose(spec.J, spec.front); props(spec.ex, spec.J, spec.kb || [], spec.fitPoses, spec.sex);
   const M = pose(spec.J, spec.front), grip = mh.M.gripFor(spec.ex), out = { hands: {}, pads: [] };
-  for (const s of ['', '2']) { const h = M['hand' + s]; if (!h || !grip || grip === 'floor') continue;
+  for (const s of ['', '2']) { const h = M['hand' + s]; if (!h || !grip || grip === 'floor' || grip === 'head') continue;
     const a = h.geometry.attributes.position, c = V(); for (let i = 0; i < a.count; i++) c.add(V(a.getX(i), a.getY(i), a.getZ(i))); c.multiplyScalar(1 / a.count);
     const fixed = (spec.ex.props || []).some(q => q.t === 'pullbar' || q.t === 'rail');
     const onRail = (spec.ex.props || []).some(q => q.t === 'rail');
