@@ -169,10 +169,10 @@ export function poseBody(body, Japp, opts = {}) {
   // feet on the floor: settle each foot by its own skin (opts.flift), and if a leg is too short to reach its foot, drop the hips
   for (const [s] of SIDES) if (opts.flift && opts.flift[s]) { J['ankle' + s].y += opts.flift[s]; J['toe' + s].y += opts.flift[s]; }
   { let drop = 0; const sideN = side.clone().normalize();
-    for (const [s, X] of SIDES) { if (J['ankle' + s].y > .2) continue;
+    for (const [s, X] of SIDES) { const wf = Math.max(0, Math.min(1, (.2 - J['ankle' + s].y) / .08)); if (!wf) continue;   // fades out as the foot rises, so a hanging body doesn't jump
       const hip = J.pelvis.clone().add(sideN.clone().multiplyScalar((X === 'L' ? 1 : -1) * rest('upperleg01_L').distanceTo(rest('upperleg01_R')) / 2));
       const len = (rest('lowerleg01_' + X).distanceTo(rest('upperleg01_' + X)) + rest('foot_' + X).distanceTo(rest('lowerleg01_' + X))) * .985;
-      const d = hip.distanceTo(J['ankle' + s]); if (d > len) drop = Math.max(drop, d - len); }
+      const d = hip.distanceTo(J['ankle' + s]); if (d > len) drop = Math.max(drop, (d - len) * wf); }
     P.root.y -= drop; }
   const lumb = new THREE.Quaternion().slerp(leanQ, lumbK / 5);
   // shoulders can twist against the hips (windmill, halo): spread it over the five spine bones
@@ -193,7 +193,24 @@ export function poseBody(body, Japp, opts = {}) {
   const limb = (r, m, e, tw1, tw2, T, pole, rhythm) => {
     const a = rest(m).distanceTo(rest(r)), b = rest(e).distanceTo(rest(m)), S = P[r];
     let d = T.clone().sub(S); const L = d.length(); const dl = Math.min(L, (a + b) * .999, ) , dir = d.normalize();
-    const pdir = perp(pole.clone().sub(S), dir);
+    // which way the knee or elbow faces. The app's middle joint says so when the limb is bent; when it is nearly straight
+    // that point sits on the line and a hair either side would flip the whole limb, so blend toward the way it faced at rest,
+    // swung round with the limb (no twist added)
+    const rr0 = rest(r), rdir0 = rest(e).clone().sub(rr0).normalize(), rm0 = rest(m).clone().sub(rr0);
+    let rpole0 = rm0.clone().sub(rdir0.clone().multiplyScalar(rm0.dot(rdir0))); if (rpole0.length() < .004) rpole0 = new THREE.Vector3(0, 0, 1); rpole0.normalize();
+    const Wpar = W[parent[r]] || new THREE.Quaternion(), dirRestNow = rdir0.clone().applyQuaternion(Wpar);
+    const fall = perp(rpole0.clone().applyQuaternion(Wpar).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(dirRestNow, dir)), dir);
+    const pv = pole.clone().sub(S), pOff = pv.sub(dir.clone().multiplyScalar(pv.dot(dir))), wp = Math.max(0, Math.min(1, (pOff.length() - .02) / .06));
+    // turn from the rest way toward the app's way by the blend amount (a straight mix of two near-opposite ways would cancel out and flip).
+    // A knee can't point backwards, so when the app's knee sits on the back side of the line, the rest way wins
+    const fn = fall.clone().normalize(); let pdir = fn;
+    if (pOff.lengthSq() > 1e-10) {
+      const pn = pOff.clone().normalize(), c = Math.max(-1, Math.min(1, pn.dot(fn)));
+      if (r.startsWith('upperleg')) {
+        const w = wp * Math.max(0, Math.min(1, (c + .2) / .6)), ang = Math.atan2(new THREE.Vector3().crossVectors(fn, pn).dot(dir), c) * w;
+        pdir = fn.clone().applyAxisAngle(dir, ang).normalize();
+      } else pdir = pn.multiplyScalar(wp).add(fn.clone().multiplyScalar(1 - wp)).normalize();   // arms: as before (checked against every grip)
+    }
     const x = (a * a - b * b + dl * dl) / (2 * dl), h = Math.sqrt(Math.max(0, a * a - x * x));
     const M = S.clone().add(dir.clone().multiplyScalar(x)).add(pdir.clone().multiplyScalar(h)), E = S.clone().add(dir.clone().multiplyScalar(dl));
     // rest pole: which way the middle joint pointed at rest (the arm is slightly bent at rest; for a straight leg use knee-forward)
@@ -261,7 +278,13 @@ export function poseBody(body, Japp, opts = {}) {
       const other = X === 'L' ? 'R' : 'L', outward = rest(ua).clone().sub(rest('upperarm01_' + other)).applyQuaternion(W.spine01).normalize();
       const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(W.spine01), upb = new THREE.Vector3(0, 1, 0).applyQuaternion(W.spine01);
       let want = g === 'head' ? outward.clone().negate() : g === 'under' ? outward.clone().negate() : g === 'neutral' ? fwd.clone().add(upb).negate() : outward.clone();
-      const c = perp(across, f), d = perp(want, f);
+      // when the forearm points along the wanted direction it gives no turn to aim for and would flip half a turn:
+      // blend in a backup direction as it fades (over: thumbs forward, under: thumbs back, neutral: thumbs up)
+      const backup = g === 'under' ? fwd.clone() : g === 'neutral' ? upb.clone() : fwd.clone().negate();
+      const wp = want.clone().sub(f.clone().multiplyScalar(want.dot(f))), wl = wp.length() / Math.max(1e-6, want.length());
+      const bp = backup.clone().sub(f.clone().multiplyScalar(backup.dot(f))).normalize();
+      const mixB = Math.max(0, Math.min(1, (.45 - wl) / .35));
+      const c = perp(across, f), d = wp.normalize().multiplyScalar(1 - mixB).add(bp.multiplyScalar(mixB)).normalize();
       if (c.lengthSq() > .5 && d.lengthSq() > .5) {
         let th = Math.atan2(new THREE.Vector3().crossVectors(c, d).dot(f), c.dot(d));
         const r1 = new THREE.Quaternion().setFromAxisAngle(f, th / 3), r = new THREE.Quaternion().setFromAxisAngle(f, th);

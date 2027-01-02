@@ -7,13 +7,17 @@
   const mul = (a, k) => [a[0] * k, a[1] * k], len = a => Math.hypot(a[0], a[1]);
   const downDir = d => [Math.sin(rad(d)), -Math.cos(rad(d))], upDir = d => [Math.sin(rad(d)), Math.cos(rad(d))];
 
-  function ik(root, target, l1, l2, hint) {
+  // which side of the root-target line the joint sits on (+1 / -1), as ik picks it from the hint
+  function bendSide(root, target, hint) { const d = sub(target, root), u = mul(d, 1 / Math.max(1e-6, len(d))); let p = [-u[1], u[0]]; if (p[0] * hint[0] + p[1] * hint[1] < 0) p = mul(p, -1); return Math.sign(u[0] * p[1] - u[1] * p[0]) || 1; }
+  function ik(root, target, l1, l2, hint, side) {
     const d = sub(target, root); let dist = Math.max(1e-6, len(d)); const reach = l1 + l2;
     if (dist >= reach * 0.9999) return [add(root, mul(d, l1 / dist)), add(root, mul(d, reach / dist))];
     dist = Math.max(dist, Math.abs(l1 - l2) + 1e-4);
     const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
     const u = mul(d, 1 / len(d)), base = add(root, mul(u, a));
     let p = [-u[1], u[0]]; if (p[0] * hint[0] + p[1] * hint[1] < 0) p = mul(p, -1);
+    // both keys bend the joint the same way: keep that side all the way between them, so the joint never flips mid-move
+    if (side && Math.sign(u[0] * p[1] - u[1] * p[0]) !== side) p = mul(p, -1);
     return [add(base, mul(p, h)), target];
   }
 
@@ -22,11 +26,11 @@
     const nd = upDir(r.trunk + (r.nod || 0) * .6);
     P.neck = add(sh, mul(nd, L.neck)); P.head = add(P.neck, mul(nd, L.head));
     for (const s of ['', '2']) {
-      const [kn, an] = ik(r.hip, r['ankle' + s], L.thigh, L.shin, r['knee' + s]);
+      const [kn, an] = ik(r.hip, r['ankle' + s], L.thigh, L.shin, r['knee' + s], r['_sknee' + s]);
       P['knee' + s] = kn; P['ankle' + s] = an;
       const f = rad(r['foot' + s]); P['toe' + s] = add(an, mul([Math.cos(f), Math.sin(f)], L.foot));
       let el, hd;
-      if (r['hand' + s]) [el, hd] = ik(sh, r['hand' + s], L.upper, L.fore, r['elbow' + s]);
+      if (r['hand' + s]) [el, hd] = ik(sh, r['hand' + s], L.upper, L.fore, r['elbow' + s], r['_selbow' + s]);
       else { el = add(sh, mul(downDir(r['ua' + s]), L.upper)); hd = add(el, mul(downDir(r['fa' + s]), L.fore)); }
       P['elbow' + s] = el; P['hand' + s] = hd;
     }
@@ -75,6 +79,18 @@
   const shOf = k => add(k.hip, mul(upDir(k.trunk), L.trunk));
   function lerpKey(a, b, t) {
     const o = lerpObj(a, b, t);
+    const sa = a.hip && shOf(a), sb = b.hip && shOf(b);
+    if (sa && sb) for (const s of ['', '2']) {
+      if (Array.isArray(a['knee' + s]) && Array.isArray(b['knee' + s]) && a['ankle' + s] && b['ankle' + s]) {
+        const x = bendSide(a.hip, a['ankle' + s], a['knee' + s]), y = bendSide(b.hip, b['ankle' + s], b['knee' + s]);
+        o['_sknee' + s] = x === y ? x : (len(sub(a['ankle' + s], a.hip)) < len(sub(b['ankle' + s], b.hip)) ? x : y);
+      }
+      if (Array.isArray(a['hand' + s]) && Array.isArray(b['hand' + s]) && Array.isArray(a['elbow' + s]) && Array.isArray(b['elbow' + s])) {
+        const x = bendSide(sa, a['hand' + s], a['elbow' + s]), y = bendSide(sb, b['hand' + s], b['elbow' + s]);
+        // the two keys bend opposite ways: keep the more bent key's side and let it switch at the straighter key, where the jump is smallest
+        o['_selbow' + s] = x === y ? x : (len(sub(a['hand' + s], sa)) < len(sub(b['hand' + s], sb)) ? x : y);
+      }
+    }
     for (const h of ['hand', 'hand2']) {
       const A = a[h], B = b[h]; if (!Array.isArray(A) || !Array.isArray(B)) continue;
       if (Math.hypot(B[0] - A[0], B[1] - A[1]) < .08) continue;
@@ -198,6 +214,13 @@
     for (const f of ['lift', 'flift', 'elift', 'hoff', 'r']) { const a = A[f] || {}, b = B[f] || {}, ks = new Set([...Object.keys(a), ...Object.keys(b)]); if (!ks.size) continue; o[f] = {};
       for (const k of ks) { const x = a[k] || [0, 0, 0], y = b[k] || [0, 0, 0]; o[f][k] = x.map((v, i) => v + (y[i] - v) * t); } }
     return o; };
+  // smooth the saved corrections through the rep (two 1-2-1 passes; the ends stay put), so nothing pops between points
+  const smoothO = arr => { let a = arr;
+    for (let pass = 0; pass < 2; pass++) a = a.map((o, i) => (i === 0 || i === a.length - 1) ? o : (() => {
+      const L = lerpO(a[i - 1], a[i + 1], .5); return lerpO(o, L, .5); })());
+    // smoothing never lowers a hand or elbow lift below what that point needed, so nothing sinks into the floor
+    a.forEach((o, i) => { for (const f of ['lift', 'elift']) for (const k in (arr[i][f] || {})) { if (!o[f]) o[f] = {}; const v = o[f][k] || [0, 0, 0], r = arr[i][f][k]; o[f][k] = v.map((x, j) => Math.max(x, r[j])); } });
+    return a; };
   const wfPut = (key, v) => { WF.set(key, v); try { localStorage.setItem('fc:' + WF_VER + ':' + key, JSON.stringify(v)); } catch (e) {} };
   // which body the 3D figure shows: 'm' or 'f'. Saved choice first, else the sex set on the Goal tab
   let BODY = 'm';
@@ -432,17 +455,20 @@
       }
       return tot;
     }
-    mhSample(i, prev) { const o = this.pose3(i / MH_N, true, true); return Body3D.mhFix({ ex: this.ex, J: o.J, front: o.fr, sex: BODY, init: prev }) || {}; }   // starts from the previous point's answer
+    mhSample(i, prev) {   // starts from the previous point's answer; the first point is solved twice so a cold start can't land on a different answer
+      const o = this.pose3(i / MH_N, true, true), go = init => Body3D.mhFix({ ex: this.ex, J: o.J, front: o.fr, sex: BODY, init }) || {};
+      return prev || i ? go(prev) : go(go());
+    }
     mhFixes(sync) {
       if (!useGL() || !mhOn() || !Body3D.mhFix) return null;
       const key = this.ex.id + '|' + BODY; let mf = mhGet(key); if (mf) return mf;
       if (this.hasWeights() && !this.weightFixes(sync)) return null;   // the corrections are for the pose with its weights kept clear
-      if (sync) { mf = []; for (let i = 0; i <= MH_N; i++) mf.push(this.mhSample(i, mf[i - 1])); mhPut(key, mf); return mf; }
+      if (sync) { mf = []; for (let i = 0; i <= MH_N; i++) mf.push(this.mhSample(i, mf[i - 1])); mf = smoothO(mf); mhPut(key, mf); return mf; }
       if (!this.big) return null;
       if (!this._mjob || this._mjob.key !== key) this._mjob = { key, out: [] };
       const t0 = performance.now();
       while (this._mjob.out.length <= MH_N && performance.now() - t0 < 12) this._mjob.out.push(this.mhSample(this._mjob.out.length, this._mjob.out[this._mjob.out.length - 1]));
-      if (this._mjob.out.length > MH_N) { mhPut(key, this._mjob.out); this._mjob = null; return mhGet(key); }
+      if (this._mjob.out.length > MH_N) { mhPut(key, smoothO(this._mjob.out)); this._mjob = null; return mhGet(key); }
       return null;
     }
     weightFixes(sync) {

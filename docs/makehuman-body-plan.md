@@ -135,3 +135,10 @@ Progress
     hand in the get-up, 1 cm foot in the push-up. Weights: 2 cm upper arm in the clean and press,
     1 cm torso in the sumo deadlift.
 - [ ] Part 6
+
+## Part 6 notes (fixes before the changeover)
+- Pops: 29 parts jumped more than 3 cm in one step; now 6, all smooth fast moves (no snaps).
+- App side: knees and elbows keep one bend side between two keys that agree; when keys disagree, the switch happens at the straighter key. Fixed keys: leg raise knees (were bending backwards), face pull elbows, dead bug, windmill and get-up free arm.
+- New body: the foot-reach hip drop fades out as the foot rises (hanging moves jumped at exactly 20 cm); knees turn toward the app's way instead of mixing two opposite ways, and never point backwards; arms keep the Part 5 rule (checked against every grip).
+- Corrections: first point solved twice; smoothing never lowers a needed hand or elbow lift.
+- Checks: hands within 3-4 cm of grips, floating 0, props 0, floor 2 (get-up hand 3 cm, floor press hand 2 cm), weights 1 (glute bridge 1 cm).

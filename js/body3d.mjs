@@ -824,6 +824,7 @@ function mhFast(J, o, parts) {
   if (parts) mhSkin();
   return mh.parts;
 }
+function mhDebug() { return mh; } if (typeof window !== 'undefined') window.__mhDebug = mhDebug;
 function mhFix(spec) { curEx = spec.ex; if (!init() || !mh) return null; useBody(spec.sex); mhPose(spec.J, spec.init); return mh.final; }
 function mhShow() {
   if (!mh) return; if (!mh.b.mesh.material.userData.m) { mh.b.mesh.material = mhSkinMat(); mhHair(); }
