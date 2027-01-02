@@ -20,6 +20,7 @@ export function gripFor(ex) {
   if (!ex) return null; const id = ex.id, t = new Set((ex.props || []).map(p => p.t));
   if (FLOOR_IDS.has(id)) return 'floor';
   if (id === 'crunch') return 'head';
+  if (id === 'glute-bridge') return 'side';   // lying, arms long on the floor beside the body
   if (UNDER.has(id)) return 'under';
   if (NEUTRAL.has(id)) return 'neutral';
   if (t.has('bar') || t.has('pullbar') || t.has('db') || t.has('kb') || t.has('handle') || t.has('cable')) return 'over';
@@ -234,8 +235,9 @@ export function poseBody(body, Japp, opts = {}) {
     // the app's hand point is the grip (middle of the palm): aim the wrist a palm's length short of it
     const fore = J['hand' + s].clone().sub(J['elbow' + s]).normalize();
     // flat hand (push-up, plank, bench dip): palm on the surface, fingers forward, wrist just behind and above the hand point
-    const flat = opts.grip === 'floor', fwdH = new THREE.Vector3(0, 0, 1).applyQuaternion(W.root); fwdH.y = 0; fwdH.normalize();
-    const wristT = flat ? J['hand' + s].clone().sub(fwdH.clone().multiplyScalar(.06)).add(new THREE.Vector3(0, .03, 0)) : J['hand' + s].clone().sub(fore.multiplyScalar(GRIP));
+    const side = opts.grip === 'side', flat = opts.grip === 'floor' || side, fwdH = new THREE.Vector3(0, 0, 1).applyQuaternion(W.root); fwdH.y = 0; fwdH.normalize();
+    const toFeet = new THREE.Vector3(0, -1, 0).applyQuaternion(W.root); toFeet.y = 0; toFeet.normalize();
+    const wristT = flat ? J['hand' + s].clone().sub((side ? toFeet : fwdH).clone().multiplyScalar(.06)).add(new THREE.Vector3(0, .03, 0)) : J['hand' + s].clone().sub(fore.multiplyScalar(GRIP));
     if (opts.grip === 'head') {   // hands at the head: the wrist goes beside this body's own ear
       const hu = new THREE.Vector3(0, 1, 0).applyQuaternion(W.head), hf = new THREE.Vector3(0, 0, 1).applyQuaternion(W.head);
       const hs = rest(ua).clone().sub(rest('upperarm01_' + (X === 'L' ? 'R' : 'L'))).applyQuaternion(W.head).normalize();
@@ -244,7 +246,10 @@ export function poseBody(body, Japp, opts = {}) {
     if (opts.lift && opts.lift[s]) wristT.y += opts.lift[s];
     if (opts.hoff && opts.hoff[s]) wristT.add(toMH(opts.hoff[s]));   // measured on the skin: puts the middle of the fist on the handle
     let elbowPole = J['elbow' + s];
+    if (side) { const o2 = rest(ua).clone().sub(rest('upperarm01_' + (X === 'L' ? 'R' : 'L'))).applyQuaternion(W.root); o2.y = 0; o2.normalize();
+      elbowPole = P[ua].clone().addScaledVector(o2, .35); elbowPole.y = J['hand' + s].y + .02; }   // any bend goes out sideways along the floor
     if (opts.grip === 'head') { const out = rest(ua).clone().sub(rest('upperarm01_' + (X === 'L' ? 'R' : 'L'))).applyQuaternion(W.spine01).normalize(); elbowPole = P[ua].clone().addScaledVector(out, .4); }   // elbows out wide
+    if (opts.elift && opts.elift[s]) { elbowPole = elbowPole.clone(); elbowPole.y += opts.elift[s] * 3; }   // lifts an elbow off the floor
     const qf = limb(ua, 'lowerarm01_' + X, 'wrist_' + X, 'upperarm02_' + X, 'lowerarm02_' + X, wristT, elbowPole);
     W['wrist_' + X] = qf.clone();
     // grip: roll the forearm so the palm faces the right way (most of the turn in the lower forearm, like a real one)
@@ -266,6 +271,12 @@ export function poseBody(body, Japp, opts = {}) {
         const fing = rest('finger3-1_' + X).clone().sub(rest('wrist_' + X)), acr = rest('finger5-1_' + X).clone().sub(rest('finger2-1_' + X));
         const fb = new THREE.Vector3(0, 0, 1).applyQuaternion(W.head).negate().add(new THREE.Vector3(0, 1, 0).applyQuaternion(W.head).multiplyScalar(.35));
         W[wr] = frameRot(fing, acr, fb, new THREE.Vector3(0, 1, 0).applyQuaternion(W.head).negate());
+      }
+      if (g === 'side') {   // palm down beside the body, fingers toward the feet
+        const fing = rest('finger3-1_' + X).clone().sub(rest('wrist_' + X)), acr = rest('finger5-1_' + X).clone().sub(rest('finger2-1_' + X));
+        const out2 = rest(ua).clone().sub(rest('upperarm01_' + other)).applyQuaternion(W.root); out2.y = 0; out2.normalize();
+        const tf = new THREE.Vector3(0, -1, 0).applyQuaternion(W.root); tf.y = 0; tf.normalize();
+        W[wr] = frameRot(fing, acr, tf, out2.clone().cross(tf).cross(tf).negate().length() > .5 ? out2 : out2);
       }
       if (g === 'floor') {   // bend the wrist back so the hand lies flat
         const fing = rest('finger3-1_' + X).clone().sub(rest('wrist_' + X)), acr = rest('finger5-1_' + X).clone().sub(rest('finger2-1_' + X));
@@ -301,7 +312,7 @@ export function poseBody(body, Japp, opts = {}) {
     const ax = across.applyQuaternion(W['wrist_' + X]).multiplyScalar(X === 'L' ? 1 : -1).multiplyScalar(CURL_SIGN);
     for (let f = 1; f <= 5; f++) for (let j = 1; j <= 3; j++) {
       const b = `finger${f}-${j}_${X}`; if (!bones[b]) continue; place(b);
-      const gc = opts.grip === 'floor' ? .25 : opts.grip === 'head' ? .8 : opts.grip ? 2.5 : 1, ang = (f === 1 ? [.3, .35, .3] : [.35, .45, .35])[j - 1] * gc * (f === 1 && opts.grip && opts.grip !== 'floor' && opts.grip !== 'head' ? .9 : 1);
+      const gc = opts.grip === 'floor' || opts.grip === 'side' ? .25 : opts.grip === 'head' ? .8 : opts.grip ? 2.5 : 1, ang = (f === 1 ? [.3, .35, .3] : [.35, .45, .35])[j - 1] * gc * (f === 1 && opts.grip && opts.grip !== 'floor' && opts.grip !== 'side' && opts.grip !== 'head' ? .9 : 1);
       W[b] = new THREE.Quaternion().setFromAxisAngle(ax, ang).multiply(W[parent[b]]);
     }
   }

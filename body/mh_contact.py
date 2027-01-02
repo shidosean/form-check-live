@@ -7,11 +7,11 @@ with sync_playwright() as pw:
     ctx=b.new_context(); ctx.route(re.compile(r'https://cdn\.jsdelivr\.net/npm/three@0\.187\.0/build/.*'), route)
     p=ctx.new_page(); errs=[]; p.on('pageerror', lambda e: errs.append(str(e)[:300]))
     p.goto('http://127.0.0.1:8771/?mh=1'); p.wait_for_timeout(1500)
-    r=p.evaluate("""async()=>{ await Body3D.mhReady(); const lib=(await (await fetch('data/exercises.json')).json()).exercises, out={};
+    r=p.evaluate("""async()=>{ await Body3D.mhReady(); await FormFigure.fixesReady(); if (!window.__mhcheck) { const lib0=(await (await fetch('data/exercises.json')).json()).exercises; const f0=new FormFigure._Figure(document.createElement('canvas'),lib0[0],{}); f0.weightFixes(true); if (!f0.mhFixes(true)) return 'no saved corrections'; } const lib=(await (await fetch('data/exercises.json')).json()).exercises, out={};
       for (const ex of lib) for (const sex of ['m','f']) { FormFigure.setBody(sex); let hand=0, pads=null, resid=0;
         for (let i=0;i<=6;i++) { const f=new FormFigure._Figure(document.createElement('canvas'),ex,{}); f.weightFixes(true);
-          const {P,J,fr,front3,sh,rack}=f.pose3(i/6,true), kb=f.kbList(P,J,front3,sh,rack);
-          const c=Body3D.probeContact({ex,J,front:fr,kb,sex,fitPoses:f.fitPoses()}); if(!c) return 'no probe';
+          const {P,J,fr,front3,sh,rack,mh}=f.pose3(i/6,true), kb=f.kbList(P,J,front3,sh,rack);
+          const c=Body3D.probeContact({ex,J,front:fr,kb,sex,fitPoses:f.fitPoses(),mhOpts:mh}); if(!c) return 'no probe';
           for (const v of Object.values(c.hands)) hand=Math.max(hand,v); resid=Math.max(resid,c.resid||0);
           if (!pads) pads=c.pads.map(()=>[]); c.pads.forEach((g,k)=>pads[k].push(g)); }
         out[ex.id+' '+sex]={hand, resid, pads: pads.map(a=>[Math.min(...a), Math.max(...a)])}; }

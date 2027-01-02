@@ -182,6 +182,22 @@
   // kept weight fixes (see Figure.weightFixes): memory + this device, versioned so a body change recalculates
   const WF_N = 10, WF_VER = 'wf15', WF = new Map();
   const wfGet = key => { if (WF.has(key)) return WF.get(key); try { const v = JSON.parse(localStorage.getItem('fc:' + WF_VER + ':' + key) || 'null'); if (Array.isArray(v) && v.length === WF_N + 1) { WF.set(key, v); return v; } } catch (e) {} return null; };
+  // new body corrections (Body3D.mhFix): same idea as the weight fixes; a file shipped with the app holds them all,
+  // so a phone doesn't work them out. Versioned so a body change recalculates.
+  const MH_VER = 'mh2', MH_N = 24, MHF = new Map(), PADF = new Map(), ok11 = v => Array.isArray(v) && v.length === WF_N + 1, okM = v => Array.isArray(v) && v.length === MH_N + 1;
+  const mhGet = key => { if (MHF.has(key)) return MHF.get(key); try { const v = JSON.parse(localStorage.getItem('fm:' + MH_VER + ':' + key) || 'null'); if (okM(v)) { MHF.set(key, v); return v; } } catch (e) {} return null; };
+  const mhPut = (key, v) => { MHF.set(key, v); try { localStorage.setItem('fm:' + MH_VER + ':' + key, JSON.stringify(v)); } catch (e) {} };
+  const mhOn = () => !!(window.Body3D && Body3D.mhOn && Body3D.mhOn());
+  const SHIP = (() => { try { return new URL('../data/body-fixes.json', document.currentScript.src).href; } catch (e) { return 'data/body-fixes.json'; } })();
+  let shipped = null;
+  const loadShipped = () => shipped || (shipped = fetch(SHIP).then(r => r.ok ? r.json() : null).then(d => {
+    if (!d) return; if (d.mh === MH_VER) { for (const [k, v] of Object.entries(d.mhf || {})) if (okM(v) && !MHF.has(k)) MHF.set(k, v); for (const [k, v] of Object.entries(d.pad || {})) PADF.set(k, v); }
+    if (d.wf === WF_VER) for (const [k, v] of Object.entries(d.wff || {})) if (ok11(v) && !WF.has(k)) WF.set(k, v);
+  }).catch(() => {}));
+  const lerpO = (A, B, t) => { const o = { dy: (A.dy || 0) + ((B.dy || 0) - (A.dy || 0)) * t };
+    for (const f of ['lift', 'flift', 'elift', 'hoff', 'r']) { const a = A[f] || {}, b = B[f] || {}, ks = new Set([...Object.keys(a), ...Object.keys(b)]); if (!ks.size) continue; o[f] = {};
+      for (const k of ks) { const x = a[k] || [0, 0, 0], y = b[k] || [0, 0, 0]; o[f][k] = x.map((v, i) => v + (y[i] - v) * t); } }
+    return o; };
   const wfPut = (key, v) => { WF.set(key, v); try { localStorage.setItem('fc:' + WF_VER + ':' + key, JSON.stringify(v)); } catch (e) {} };
   // which body the 3D figure shows: 'm' or 'f'. Saved choice first, else the sex set on the Goal tab
   let BODY = 'm';
@@ -352,9 +368,10 @@
     // a few poses through the rep, used once to fit the equipment around this body
     // poses used to fit the pads; refitted once the weight fixes (which move the hands) are ready
     fitPoses() {
-      const tag = BODY + (this.hasWeights() && wfGet(this.ex.id + '|' + BODY) ? ':w' : ':r');
+      const tag = BODY + (this.hasWeights() && wfGet(this.ex.id + '|' + BODY) ? ':w' : ':r') + (mhOn() ? (mhGet(this.ex.id + '|' + BODY) ? ':m' : ':n') : '');
       if (this._fitFor !== tag) { this._fitFor = tag; this._fit = []; const w = tag.endsWith(':w');
-        for (let i = 0; i <= 20; i++) { const { J, fr } = w ? this.pose3(i / 20) : this.rawPose3(i / 20); this._fit.push({ J, front: fr }); } this._fit.tag = tag; }
+        for (let i = 0; i <= 20; i++) { const { J, fr, mh } = w || mhOn() ? this.pose3(i / 20) : this.rawPose3(i / 20); this._fit.push({ J, front: fr, mhOpts: mh }); } this._fit.tag = tag;
+        if (tag.endsWith(':m') && PADF.has(this.ex.id + '|' + BODY)) this._fit.padFit = PADF.get(this.ex.id + '|' + BODY); }
       return this._fit;
     }
     // the 3D joints for a point in the rep (0 = start, 1 = end), before weights are kept clear of the body
@@ -415,6 +432,19 @@
       }
       return tot;
     }
+    mhSample(i, prev) { const o = this.pose3(i / MH_N, true, true); return Body3D.mhFix({ ex: this.ex, J: o.J, front: o.fr, sex: BODY, init: prev }) || {}; }   // starts from the previous point's answer
+    mhFixes(sync) {
+      if (!useGL() || !mhOn() || !Body3D.mhFix) return null;
+      const key = this.ex.id + '|' + BODY; let mf = mhGet(key); if (mf) return mf;
+      if (this.hasWeights() && !this.weightFixes(sync)) return null;   // the corrections are for the pose with its weights kept clear
+      if (sync) { mf = []; for (let i = 0; i <= MH_N; i++) mf.push(this.mhSample(i, mf[i - 1])); mhPut(key, mf); return mf; }
+      if (!this.big) return null;
+      if (!this._mjob || this._mjob.key !== key) this._mjob = { key, out: [] };
+      const t0 = performance.now();
+      while (this._mjob.out.length <= MH_N && performance.now() - t0 < 12) this._mjob.out.push(this.mhSample(this._mjob.out.length, this._mjob.out[this._mjob.out.length - 1]));
+      if (this._mjob.out.length > MH_N) { mhPut(key, this._mjob.out); this._mjob = null; return mhGet(key); }
+      return null;
+    }
     weightFixes(sync) {
       if (!useGL() || !Body3D.weightFix || !this.hasWeights()) return null;
       const key = this.ex.id + '|' + BODY; let wf = wfGet(key); if (wf) return wf;
@@ -426,7 +456,12 @@
       if (this._job.out.length > WF_N) { wfPut(key, this._job.out); this._job = null; return wfGet(key); }
       return null;
     }
-    pose3(mix, sync) {
+    pose3(mix, sync, noMh) {
+      const o = this.pose3w(mix, sync);
+      if (!noMh) { const mf = this.mhFixes(sync); if (mf) { const x = Math.max(0, Math.min(1, mix)) * MH_N, i = Math.min(MH_N - 1, Math.floor(x)); o.mh = lerpO(mf[i], mf[i + 1], x - i); } }
+      return o;
+    }
+    pose3w(mix, sync) {
       const o = this.rawPose3(mix), wf = this.weightFixes(sync); if (!wf) return o;
       const x = Math.max(0, Math.min(1, mix)) * WF_N, i = Math.min(WF_N - 1, Math.floor(x)), t = x - i, A = wf[i], B = wf[i + 1], sh = {};
       for (const h of ['hand', 'hand2']) {
@@ -439,14 +474,14 @@
     drawGL(ctx, W, H, dpr, time) {
       const ph = this.o.mix != null ? { mix: this.o.mix, effort: 1 } : phase(this.ex, time, this.o.slow || 1);
       if (this.o.onPhase && ph.dir !== this._dir) { this._dir = ph.dir; this.o.onPhase(ph.dir); }
-      const { r, front3, P, J, fr, sh, rack } = this.pose3(ph.mix);
+      const { r, front3, P, J, fr, sh, rack, mh } = this.pose3(ph.mix);
       const kb = this.kbList(P, J, front3, sh, rack);
       const view = this.o.view3d ? '34' : front3 ? 'front' : 'side', target = this.o.glow !== false ? ph.effort : 0;
       // glow eases between phases instead of switching (smooth, no popping)
       const dt = Math.min(.1, Math.max(0, time - (this._t || time))); this._t = time;
       this._eff = this._eff == null ? target : this._eff + (target - this._eff) * Math.min(1, dt * 5); const glow = this._eff;
       ctx.clearRect(0, 0, W, H);
-      const proj = Body3D.draw({ ctx, W, H, dpr, ex: this.ex, J, front: fr, view, bounds: this.bounds3d(), muscles: this.muscles(), effort: glow, kb, time, sex: BODY, fitPoses: this.fitPoses() });
+      const proj = Body3D.draw({ ctx, W, H, dpr, ex: this.ex, J, front: fr, view, bounds: this.bounds3d(), muscles: this.muscles(), effort: glow, kb, time, sex: BODY, fitPoses: this.fitPoses(), mhOpts: mh });
       if (!proj) return;
       if (this.o.labels && !this.o.view3d && !front3) {
         this.stableLabels(ctx, proj, J, W, H);
@@ -745,23 +780,23 @@
   function probe(ex, mix, sex) {
     if (!useGL() || !Body3D.probe) return null;
     const keep = BODY; BODY = sex || BODY;
-    try { const f = new Figure(document.createElement('canvas'), ex, {}), { J, fr } = f.pose3(mix, true); return Body3D.probe({ ex, J, front: fr, sex: BODY }); } finally { BODY = keep; }
+    try { const f = new Figure(document.createElement('canvas'), ex, {}), { J, fr, mh } = f.pose3(mix, true); return Body3D.probe({ ex, J, front: fr, sex: BODY, mhOpts: mh }); } finally { BODY = keep; }
   }
   function probeWeights(ex, mix, sex) {
     if (!useGL() || !Body3D.probeWeights) return null;
     const keep = BODY; BODY = sex || BODY;
-    try { const f = new Figure(document.createElement('canvas'), ex, {}), { P, J, fr, front3, sh, rack } = f.pose3(mix, true); return Body3D.probeWeights({ ex, J, front: fr, kb: f.kbList(P, J, front3, sh, rack), sex: BODY }); } finally { BODY = keep; }
+    try { const f = new Figure(document.createElement('canvas'), ex, {}), { P, J, fr, front3, sh, rack, mh } = f.pose3(mix, true); return Body3D.probeWeights({ ex, J, front: fr, mhOpts: mh, kb: f.kbList(P, J, front3, sh, rack), sex: BODY }); } finally { BODY = keep; }
   }
   function probeProps(ex, mix, sex) {
     if (!useGL() || !Body3D.probeProps) return null;
     const keep = BODY; BODY = sex || BODY;
-    try { const f = new Figure(document.createElement('canvas'), ex, {}); f.weightFixes(true); const { J, fr } = f.pose3(mix, true); return Body3D.probeProps({ ex, J, front: fr, sex: BODY, fitPoses: f.fitPoses() }); } finally { BODY = keep; }
+    try { const f = new Figure(document.createElement('canvas'), ex, {}); f.weightFixes(true); const { J, fr, mh } = f.pose3(mix, true); return Body3D.probeProps({ ex, J, front: fr, sex: BODY, fitPoses: f.fitPoses(), mhOpts: mh }); } finally { BODY = keep; }
   }
   // work out (and save) every exercise's weight fixes in idle moments, a few ms at a time, so list previews are right too
   let warmQ = [], warmF = null, warmOn = false, warmAll = null;
   function warm(list) {
     warmAll = list;
-    warmQ = list.filter(ex => ex.props.some(p => p.t === 'bar' || p.t === 'db' || p.t === 'kb'));
+    warmQ = mhOn() ? list.slice() : list.filter(ex => ex.props.some(p => p.t === 'bar' || p.t === 'db' || p.t === 'kb'));
     if (warmOn) return; warmOn = true;
     const idle = cb => (window.requestIdleCallback ? requestIdleCallback(cb, { timeout: 500 }) : setTimeout(() => cb({ timeRemaining: () => 10 }), 60));
     const tick = dl => {
@@ -769,12 +804,14 @@
       const t0 = performance.now();
       while (performance.now() - t0 < Math.min(12, Math.max(4, dl.timeRemaining ? dl.timeRemaining() : 10))) {
         if (!warmF) { const ex = warmQ.shift(); if (!ex) { warmOn = false; return; } warmF = new Figure(document.createElement('canvas'), ex, { big: true }); }
-        if (warmF.weightFixes()) warmF = null;
+        if (mhOn() ? warmF.mhFixes() : warmF.weightFixes()) warmF = null;
       }
       idle(tick);
     };
     idle(tick);
   }
   window.addEventListener('body3d-ready', () => { if (warmQ.length && !warmOn) warm(warmQ); });
-  window.FormFigure = { animate, stop, solve, MUSCLE, setBody, body: () => BODY, probe, probeProps, probeWeights, warm, _Figure: Figure };
+  loadShipped();
+  window.FormFigure = { animate, stop, solve, MUSCLE, setBody, body: () => BODY, probe, probeProps, probeWeights, warm, _Figure: Figure,
+    fixesReady: () => loadShipped(), _fixes: () => ({ mh: MH_VER, wf: WF_VER, mhf: Object.fromEntries(MHF), wff: Object.fromEntries(WF) }) };
 })();

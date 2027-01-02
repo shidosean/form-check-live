@@ -109,5 +109,29 @@ Progress
   For part 6 (performance): the skin is measured on the processor in every pass of mhPose (13,380
   points, up to 9 passes per frame). Precompute the corrections per exercise, body and point in the
   rep (like the weight fixes, cached), and measure on every 3rd point except the hands.
-- [ ] Part 5
+- [x] Part 5 (2 Jan 2027):
+  - Contact sheets of all 90 moves at the start and end of the rep, both bodies (mid-rep done in
+    part 4): fixed the glute bridge (new 'side' grip: arms long on the floor, palms down, elbows
+    bend out along the floor) and the step-up (the box was being treated as a seat: the body was
+    lowered 21 cm). Steps and foot-only benches (step-up box, split-squat bench, bench-dip bench)
+    are no longer seats.
+  - Phone speed: the new body's corrections are worked out at 24 points per rep for every exercise
+    and both bodies, and shipped with the app in data/body-fixes.json (48 KB over the network),
+    together with the weight fixes and the pad fits (including stretched equipment legs). The
+    figure blends the saved corrections each frame (pose3 gives o.mh, passed as spec.mhOpts), so
+    drawing does no skin measuring. Timing in this test browser: a frame 54-63 ms (old body 72-89),
+    first frame of an exercise about 60 ms (old body 75-123). Rebuild the file with
+    body/build_fixes.py (then it runs compact_fixes.py) after any change to the body or the moves.
+  - Solver fixes found on the way: the 'nothing below the floor' rule no longer counts standing feet
+    or arms (elbows lift on their own, elift); hands lift at most 6 cm; benches only settle the body
+    down (or lift it up to 3 cm), never 26 cm; each point starts from the previous point's answer.
+  - Checks (all on the shipped, blended corrections): hands on grips 0 misses, pads touching (one
+    2.2 cm gap: preacher pad, female), floating 0, inside equipment 0.
+  Still to fix, first thing in part 6 (before the changeover):
+  - body/mh_smooth.py finds 29 parts jumping 3-10 cm in one 1/48 step (e.g. leg raise hips, lateral
+    raise and hammer curl hands, jumping jack hands, Turkish get-up, mountain climber): smooth the
+    corrections through the rep and make the rules switch gradually instead of on/off.
+  - Floor: feet 2 cm under at the very end of the suitcase carry, rack carry and waiter walk; 1 cm
+    hand in the get-up, 1 cm foot in the push-up. Weights: 2 cm upper arm in the clean and press,
+    1 cm torso in the sumo deadlift.
 - [ ] Part 6

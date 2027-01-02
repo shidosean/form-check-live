@@ -16,7 +16,7 @@ for (const ex of list) {
   const c = document.createElement('canvas'); c.width = CW; c.height = CH; c.style.cssText = `width:${CW}px;height:${CH}px`; cell.append(c);
   cell.insertAdjacentHTML('beforeend', `<span style="position:absolute;left:4px;top:3px">${ex.id}</span>`); g.append(cell);
   const f = new FormFigure._Figure(c, ex, { mix, view3d: v3, big: true, labels: false });
-  f.weightFixes(true); f.drawGL(c.getContext('2d'), CW, CH, 1, 0);
+  f.weightFixes(true); if (f.mhFixes) f.mhFixes(true); f.drawGL(c.getContext('2d'), CW, CH, 1, 0);
 }
 document.title = 'done';
 </script></body></html>

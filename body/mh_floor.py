@@ -7,7 +7,7 @@ with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
     ctx=b.new_context(); ctx.route(re.compile(r'https://cdn\.jsdelivr\.net/npm/three@0\.187\.0/build/.*'), route)
     p=ctx.new_page(); errs=[]; p.on('pageerror', lambda e: errs.append(str(e)[:200]))
-    p.goto(BASE); p.wait_for_timeout(1500); p.evaluate('async()=>{await Body3D.mhReady(); if(!Body3D.mhOn()) throw new Error("new body not loaded")}')
+    p.goto(BASE); p.wait_for_timeout(1500); p.evaluate('async()=>{await Body3D.mhReady(); await FormFigure.fixesReady(); if(!Body3D.mhOn()) throw new Error("new body not loaded")}')
     res = p.evaluate("""async () => {
       const lib = (await (await fetch('data/exercises.json')).json()).exercises, bad = [];
       for (const ex of lib) {
