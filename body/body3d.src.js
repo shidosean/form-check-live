@@ -632,8 +632,8 @@ function probeProps(spec) { curEx = spec.ex;
   for (const [k, d] of Object.entries(r.parts)) out[k] = +d.toFixed(3);
   return out;
 }
-// ---------- the MakeHuman body (rebuild branch). Off unless the page sets window.MH_BODY = true before loading.
-let mh = null, mhWant = typeof window !== 'undefined' && (window.MH_BODY === true || /[?&]mh=1\b/.test(location.search)), curEx = null, curSex = 'm';
+// ---------- the MakeHuman body: the figure everyone sees. window.MH_BODY = false or ?mh=0 brings back the old body (if this one ever fails to load, it falls back by itself)
+let mh = null, mhWant = typeof window !== 'undefined' && window.MH_BODY !== false && !/[?&]mh=0\b/.test(location.search), curEx = null, curSex = 'm';
 const mhReady = mhWant ? import(new URL('../body/mhpose.js', import.meta.url).href).then(async M => {
   const b = await M.loadBody(new URL('../body/body.glb', import.meta.url).href); mh = { M, b }; return mh; }).catch(e => { console.error('MakeHuman body failed', e); mhWant = false; }) : Promise.resolve(null);
 // the new body's skin, split into the same named parts as the old body, so every check and fit measures the real skin

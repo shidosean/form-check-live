@@ -196,7 +196,7 @@
   }
   const sub3 = (a, b) => a.map((v, i) => v - b[i]), add3 = (a, b) => a.map((v, i) => v + b[i]), mul3 = (a, k) => a.map(v => v * k), norm3 = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
   // kept weight fixes (see Figure.weightFixes): memory + this device, versioned so a body change recalculates
-  const WF_N = 10, WF_VER = 'wf15', WF = new Map();
+  const WF_N = 10, WF_VER = 'wf16', WF = new Map();
   const wfGet = key => { if (WF.has(key)) return WF.get(key); try { const v = JSON.parse(localStorage.getItem('fc:' + WF_VER + ':' + key) || 'null'); if (Array.isArray(v) && v.length === WF_N + 1) { WF.set(key, v); return v; } } catch (e) {} return null; };
   // new body corrections (Body3D.mhFix): same idea as the weight fixes; a file shipped with the app holds them all,
   // so a phone doesn't work them out. Versioned so a body change recalculates.
